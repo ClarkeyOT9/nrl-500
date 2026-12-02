@@ -20,14 +20,14 @@ export const DEFAULT_SETTINGS = {
 };
 
 const STAT_TARGET_LIMITS = {
-  tries: [25, 2000], games: [25, 6000], points: [50, 13000], goals: [25, 3000],
-  bench: [25, 2000], lineBreaks: [25, 1500], tackleBreaks: [50, 8000],
-  tackles: [500, 85000], tryAssists: [25, 1100], runMetres: [1000, 380000], errors: [25, 3000],
+  tries: [100, 2000], games: [100, 6000], points: [100, 13000], goals: [100, 3000],
+  bench: [100, 2000], lineBreaks: [100, 1500], tackleBreaks: [100, 8000],
+  tackles: [1000, 85000, 5000], tryAssists: [100, 1100], runMetres: [10000, 380000, 50000], errors: [100, 3000],
 };
 
 export function targetScale(stat) {
-  const [step, max] = STAT_TARGET_LIMITS[stat] ?? [100, MAX_TARGET];
-  return { step, min: step, max };
+  const [step, max, defaultTarget = DEFAULT_SETTINGS.target] = STAT_TARGET_LIMITS[stat] ?? [100, MAX_TARGET];
+  return { step, min: step, max, defaultTarget };
 }
 
 export function activeTarget(settings) {
@@ -87,17 +87,13 @@ export function assessDraw(club, stat, settings, remaining = activeTarget(settin
   return { reachable, percentage, label };
 }
 
-export function lowerTarget(clubs, stat, settings, recommended) {
+export function lowerTarget(clubs, stat, settings) {
   const target = activeTarget(settings);
   const { step } = targetScale(stat);
   const lowerSteps = Math.floor((target - 1) / step);
   const candidates = settings.scoring === 'darts'
     ? DARTS_TARGETS.filter(value => value < target).reverse()
     : Array.from({ length: lowerSteps }, (_, index) => (lowerSteps - index) * step);
-  if (settings.scoring === 'target' && recommended >= step && recommended < target && recommended % step) {
-    candidates.push(recommended);
-    candidates.sort((a, b) => b - a);
-  }
   if (!candidates.length) return undefined;
   const limit = settings.scoring === 'darts' ? Infinity : settings.pickLimit;
   const minimums = clubs.map(club => fewestPicks(club.players.map(player => scoringValue(player, stat)), candidates[0]));

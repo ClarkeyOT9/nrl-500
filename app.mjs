@@ -6,7 +6,6 @@ import {
 import { initClubCarousel } from './club-carousel.mjs';
 import { initClubTheme } from './club-theme.mjs';
 import { CLUB_LOGOS } from './data/club-logos.mjs';
-import { TARGET_DEFAULTS } from './data/target-defaults.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
@@ -100,19 +99,9 @@ function keepTargetInRange(value, stat) {
   return Math.max(min, Math.min(max, value));
 }
 
-function recommendedTarget() {
-  if (!draw.stat) return DEFAULT_SETTINGS.target;
-  const clubs = draw.clubs.length ? draw.clubs : ['dolphins'];
-  return Math.min(...clubs.map(id => TARGET_DEFAULTS[id][draw.stat]));
-}
-
 function stepTarget(direction) {
   const { step } = targetScale(draw.stat);
-  const currentStep = direction < 0 ? Math.ceil(settings.target / step) : Math.floor(settings.target / step);
-  const next = keepTargetInRange((currentStep + direction) * step, draw.stat);
-  const preset = recommendedTarget();
-  const crossesPreset = preset > Math.min(settings.target, next) && preset < Math.max(settings.target, next);
-  updateSettings('target', crossesPreset ? preset : next);
+  updateSettings('target', keepTargetInRange(settings.target + direction * step, draw.stat));
 }
 
 function positionClubDraw() {
@@ -253,8 +242,8 @@ function updateSettings(key, value) {
 }
 
 function renderSettings() {
-  settings.target = targetOverrides[targetKey()] ?? recommendedTarget();
-  const { min, max } = targetScale(draw.stat);
+  const { min, max, defaultTarget } = targetScale(draw.stat);
+  settings.target = targetOverrides[targetKey()] ?? defaultTarget;
   for (const button of buttonSettings) {
     button.setAttribute('aria-pressed', String(String(settings[button.dataset.setting]) === button.dataset.value));
     button.disabled = spinning;
@@ -324,7 +313,7 @@ function renderDraw() {
     return message;
   }));
   $('assessment-actions').hidden = !blocked;
-  lower = blocked ? lowerTarget(clubs, stat.id, settings, recommendedTarget()) : null;
+  lower = blocked ? lowerTarget(clubs, stat.id, settings) : null;
   $('use-lower').hidden = !lower;
   if (lower) $('use-lower').textContent = `Play to ${lower.toLocaleString('en-AU')}`;
   $('start').disabled = blocked;
