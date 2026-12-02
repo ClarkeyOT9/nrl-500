@@ -26,18 +26,24 @@ const STAT_TARGET_LIMITS = {
   tackles: [1000, 85000, 5000], tryAssists: [100, 1100], runMetres: [10000, 380000, 50000], errors: [100, 3000],
 };
 
-export function targetScale(stat) {
+const CLUB_TARGET_DEFAULTS = { bench: 300, lineBreaks: 300, tryAssists: 300 };
+const CLUB_DARTS_TARGETS = { points: [302, 502, 702], tryAssists: [201, 301, 401] };
+
+export function targetScale(stat, allClubs = false) {
   const [step, max, defaultTarget = DEFAULT_SETTINGS.target] = STAT_TARGET_LIMITS[stat] ?? [100, MAX_TARGET];
-  return { step, min: step, max, defaultTarget };
+  const clubDefault = allClubs ? undefined : CLUB_TARGET_DEFAULTS[stat];
+  return { step, min: step, max, defaultTarget: clubDefault ?? defaultTarget };
 }
 
-export function dartsTargetScore(preset, stat) {
+export function dartsTargetScore(preset, stat, allClubs = false) {
+  const clubTargets = allClubs ? undefined : CLUB_DARTS_TARGETS[stat];
+  const clubTarget = clubTargets?.[DARTS_TARGETS.indexOf(preset)];
   const multiplier = STATS.find(item => item.id === stat)?.dartsMultiplier ?? 1;
-  return (preset - 1) * multiplier + 1;
+  return clubTarget ?? (preset - 1) * multiplier + 1;
 }
 
 export function activeTarget(settings, stat) {
-  return settings.scoring === 'darts' ? dartsTargetScore(settings.dartsTarget, stat) : settings.target;
+  return settings.scoring === 'darts' ? dartsTargetScore(settings.dartsTarget, stat, settings.allClubs) : settings.target;
 }
 
 function scoringValue(player, stat) {
@@ -118,7 +124,7 @@ export function lowerTarget(clubs, stat, settings) {
   const target = activeTarget(settings, stat);
   const values = clubs.map(club => club.players.map(player => scoringValue(player, stat)));
   if (settings.scoring === 'darts') {
-    return DARTS_TARGETS.map(preset => dartsTargetScore(preset, stat)).filter(value => value < target).reverse()
+    return DARTS_TARGETS.map(preset => dartsTargetScore(preset, stat, settings.allClubs)).filter(value => value < target).reverse()
       .find(value => values.every(side => canCheckout(side, value)));
   }
   const { step } = targetScale(stat);

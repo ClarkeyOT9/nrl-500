@@ -359,12 +359,12 @@ function updateSettings(key, value) {
 }
 
 function renderSettings() {
-  const { min, max, defaultTarget } = targetScale(draw.stat);
+  const { min, max, defaultTarget } = targetScale(draw.stat, settings.allClubs);
   settings.target = targetOverrides[targetKey()] ?? defaultTarget;
   for (const button of buttonSettings) {
     const { setting, value } = button.dataset;
     button.setAttribute('aria-pressed', String(String(settings[setting]) === value));
-    if (setting === 'dartsTarget') button.textContent = dartsTargetScore(Number(value), draw.stat).toLocaleString('en-AU');
+    if (setting === 'dartsTarget') button.textContent = dartsTargetScore(Number(value), draw.stat, settings.allClubs).toLocaleString('en-AU');
     button.disabled = spinning;
   }
   const pvp = settings.mode === 'pvp';
@@ -667,7 +667,7 @@ function bindEvents() {
   $('use-lower').onclick = () => {
     if (!lower) return;
     if (settings.scoring === 'darts') {
-      const preset = DARTS_TARGETS.find(value => dartsTargetScore(value, draw.stat) === lower);
+      const preset = DARTS_TARGETS.find(value => dartsTargetScore(value, draw.stat, settings.allClubs) === lower);
       if (preset !== undefined) updateSettings('dartsTarget', preset);
     } else updateSettings('target', lower);
   };
