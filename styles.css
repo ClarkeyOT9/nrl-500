@@ -220,8 +220,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .club-slot h2 { font: 650 0.875rem/1.2 system-ui, sans-serif; color: var(--muted); }
 .club-slot-choice { display: grid; place-items: center; font-size: 0.875rem; color: var(--muted); }
 .club-slot.has-club { border-style: solid; background-color: var(--inset); }
-.club-slot .club-caption { flex-direction: column; color: var(--text); }
-.club-slot :is(.club-logo, .club-jersey) { width: 2.65rem; height: 2.65rem; }
+.club-slot .club-caption { flex-direction: column; gap: 0.55rem; color: var(--text); }
 .wheel-control { min-width: 0; display: grid; gap: 0.66rem; justify-items: center; text-align: center; }
 .wheel-control + .wheel-control { padding-top: 1.15rem; border-top: 1px solid var(--line); }
 .club-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: 100%; }
@@ -282,8 +281,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 @media (hover: hover) { .hub[aria-disabled="false"]:hover { background: var(--inset); } }
 .draw-choice { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0.15rem 0.32rem; min-block-size: 1.5rem; font-size: 1rem; }
 .draw-choice strong { text-transform: capitalize; }
-.stat-placeholder, .stat-years { color: var(--muted); }
-.stat-years { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stat-years { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .club-caption, .player-caption { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; }
 .club-mark { display: inline-grid; place-items: center; flex: none; }
@@ -410,6 +408,10 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   border-top: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
+:root:has(.search-dialog[open]),
+body:has(.search-dialog[open]),
+body:has(.search-dialog[open]) .shell { overflow: hidden; }
+
 .search-dialog {
   position: fixed;
   inset: var(--search-top, 0px) auto auto var(--search-left, 0px);
@@ -423,8 +425,14 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   border: 0;
   border-radius: 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--club-surface, var(--base)) 32%, var(--base));
+  --search-surface: color-mix(in srgb, var(--club-surface, var(--base)) 32%, var(--base));
+  background: color-mix(in srgb, var(--search-surface) 85%, transparent);
   overscroll-behavior: contain;
+}
+.search-dialog::backdrop {
+  background: transparent;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 .search-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 @media (prefers-reduced-motion: no-preference) {

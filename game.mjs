@@ -1,13 +1,13 @@
 export const STATS = [
   { id: 'tries', name: 'Tries', wheelLabel: 'Tries', color: '#d5f463' },
   { id: 'games', name: 'Games played', wheelLabel: 'Games', color: '#88aaff' },
-  { id: 'points', name: 'Points', wheelLabel: 'Points', color: '#f4a979' },
+  { id: 'points', name: 'Points', wheelLabel: 'Points', color: '#f4a979', dartsTargets: [902, 1502, 2102] },
   { id: 'goals', name: 'Goals', wheelLabel: 'Goals', color: '#f2cd74' },
   { id: 'bench', name: 'Bench games', wheelLabel: 'Bench', color: '#79c5ae' },
   { id: 'lineBreaks', name: 'Line Breaks', wheelLabel: 'Line Breaks', color: '#d49ee7', advanced: true },
   { id: 'tackleBreaks', name: 'Tackle Breaks', wheelLabel: 'Tackle Breaks', color: '#f39bb0', advanced: true },
   { id: 'tackles', name: 'Tackles', wheelLabel: 'Tackles', color: '#b1b9e2', advanced: true, dartsMultiplier: 10 },
-  { id: 'tryAssists', name: 'Try Assists', wheelLabel: 'Try Assists', color: '#adcf92', advanced: true },
+  { id: 'tryAssists', name: 'Try Assists', wheelLabel: 'Try Assists', color: '#adcf92', advanced: true, clubDartsTargets: [201, 301, 401] },
   { id: 'runMetres', name: 'Run Metres', wheelLabel: 'Run Metres', color: '#aad3df', advanced: true, dartsMultiplier: 100 },
   { id: 'errors', name: 'Errors', wheelLabel: 'Errors', color: '#e38b73', advanced: true },
 ];
@@ -21,13 +21,12 @@ export const DEFAULT_SETTINGS = {
 };
 
 const STAT_TARGET_LIMITS = {
-  tries: [100, 2000], games: [100, 6000], points: [100, 13000], goals: [100, 3000],
+  tries: [100, 2000], games: [100, 6000], points: [250, 13000, 1500], goals: [100, 3000],
   bench: [100, 2000], lineBreaks: [100, 1500], tackleBreaks: [100, 8000],
   tackles: [1000, 85000, 5000], tryAssists: [100, 1100], runMetres: [10000, 380000, 50000], errors: [100, 3000],
 };
 
 const CLUB_TARGET_DEFAULTS = { bench: 300, lineBreaks: 300, tryAssists: 300 };
-const CLUB_DARTS_TARGETS = { points: [302, 502, 702], tryAssists: [201, 301, 401] };
 
 export function targetScale(stat, allClubs = false) {
   const [step, max, defaultTarget = DEFAULT_SETTINGS.target] = STAT_TARGET_LIMITS[stat] ?? [100, MAX_TARGET];
@@ -36,10 +35,11 @@ export function targetScale(stat, allClubs = false) {
 }
 
 export function dartsTargetScore(preset, stat, allClubs = false) {
-  const clubTargets = allClubs ? undefined : CLUB_DARTS_TARGETS[stat];
-  const clubTarget = clubTargets?.[DARTS_TARGETS.indexOf(preset)];
-  const multiplier = STATS.find(item => item.id === stat)?.dartsMultiplier ?? 1;
-  return clubTarget ?? (preset - 1) * multiplier + 1;
+  const rules = STATS.find(item => item.id === stat);
+  const clubTargets = allClubs ? undefined : rules?.clubDartsTargets;
+  const targets = clubTargets ?? rules?.dartsTargets;
+  const multiplier = rules?.dartsMultiplier ?? 1;
+  return targets?.[DARTS_TARGETS.indexOf(preset)] ?? (preset - 1) * multiplier + 1;
 }
 
 export function activeTarget(settings, stat) {

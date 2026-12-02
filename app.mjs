@@ -14,6 +14,7 @@ const searchDialog = $('player-search-dialog');
 const searchInput = $('player-search');
 const searchTrigger = $('open-player-search');
 const STORAGE_KEY = 'nrl500:v1';
+const DEFAULT_STAT = 'tries';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const buttonSettings = [...document.querySelectorAll('[data-setting]')];
 const statusText = { banked: 'Banked', exact: 'Exact', bust: 'Bust', out: 'Out' };
@@ -25,7 +26,7 @@ let careers;
 let players;
 let clubPools;
 let settings = { ...DEFAULT_SETTINGS };
-let draw = { clubs: [], stat: null };
+let draw = { clubs: [], stat: DEFAULT_STAT };
 let round = null;
 let selected = null;
 let lower = null;
@@ -89,12 +90,16 @@ function restore() {
     if (Array.isArray(saved.draw?.clubs) && saved.draw.clubs.every(id => data.clubs.some(club => club.id === id))) draw.clubs = saved.draw.clubs;
     if (STATS.some(stat => stat.id === saved.draw?.stat)) draw.stat = saved.draw.stat;
     if (saved.targetOverrides && typeof saved.targetOverrides === 'object') {
-      for (const key of ['undrawn', ...STATS.map(stat => stat.id)]) {
-        const value = saved.targetOverrides[key];
-        if (Number.isSafeInteger(value) && value > 0) targetOverrides[key] = keepTargetInRange(value, key);
+      for (const { id } of STATS) {
+        const value = saved.targetOverrides[id];
+        if (Number.isSafeInteger(value) && value > 0) targetOverrides[id] = keepTargetInRange(value, id);
+      }
+      const undrawnTarget = saved.targetOverrides.undrawn;
+      if (targetOverrides[DEFAULT_STAT] === undefined && Number.isSafeInteger(undrawnTarget) && undrawnTarget > 0) {
+        targetOverrides[DEFAULT_STAT] = keepTargetInRange(undrawnTarget, DEFAULT_STAT);
       }
     } else if (Number.isSafeInteger(prior.target) && prior.target > 0 && prior.target !== DEFAULT_SETTINGS.target) {
-      targetOverrides[targetKey()] = keepTargetInRange(prior.target, draw.stat);
+      targetOverrides[draw.stat] = keepTargetInRange(prior.target, draw.stat);
     }
     const savedEra = saved.round?.settings?.era ?? 'all';
     if (saved.round?.sides?.length && saved.round.sides.every(side => clubPools.get(savedEra)?.has(side.club))
@@ -112,7 +117,6 @@ const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'differe
 const clubIdsForDraw = () => settings.allClubs ? [ALL_CLUB_ID] : draw.clubs;
 const availableClubs = () => data.clubs.filter(club => clubFor(club.id).players.length);
 const availableStats = () => STATS.filter(stat => statYears(stat, settings.era, data, advancedRange));
-const targetKey = () => draw.stat ?? 'undrawn';
 
 function keepTargetInRange(value, stat) {
   const { min, max } = targetScale(stat);
@@ -136,7 +140,7 @@ function reconcileDraw() {
   draw.clubs = draw.clubs.filter(id => clubFor(id).players.length);
   if (different && draw.clubs.length !== 2) draw.clubs = [];
   if (!different) draw.clubs = draw.clubs.slice(0, 1);
-  if (!availableStats().some(stat => stat.id === draw.stat)) draw.stat = null;
+  if (!availableStats().some(stat => stat.id === draw.stat)) draw.stat = DEFAULT_STAT;
 }
 
 function buildClubCarousel() {
@@ -310,10 +314,6 @@ async function spinStat() {
   const animate = !reducedMotion.matches;
   positionStatWheel(stat.id, animate);
   if (animate) await new Promise(resolve => setTimeout(resolve, 825));
-  if (!draw.stat && targetOverrides.undrawn !== undefined) {
-    targetOverrides[stat.id] = keepTargetInRange(targetOverrides.undrawn, stat.id);
-    delete targetOverrides.undrawn;
-  }
   draw.stat = stat.id;
 }
 
@@ -378,7 +378,7 @@ async function changeEra(era) {
 function updateSettings(key, value) {
   if (spinning || settings[key] === value) return;
   settings[key] = value;
-  if (key === 'target') targetOverrides[targetKey()] = value;
+  if (key === 'target') targetOverrides[draw.stat] = value;
   if (key === 'mode' || key === 'clubs') {
     reconcileDraw();
     positionClubDraw();
@@ -390,7 +390,7 @@ function updateSettings(key, value) {
 
 function renderSettings() {
   const { min, max, defaultTarget } = targetScale(draw.stat, settings.allClubs);
-  settings.target = targetOverrides[targetKey()] ?? defaultTarget;
+  settings.target = targetOverrides[draw.stat] ?? defaultTarget;
   for (const button of buttonSettings) {
     const { setting, value } = button.dataset;
     button.setAttribute('aria-pressed', String(String(settings[setting]) === value));
@@ -444,16 +444,12 @@ function renderDraw() {
   for (const id of ['spin-club', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
   $('spin-stat').setAttribute('aria-disabled', String(spinning));
   renderClubDraw();
-  const stat = availableStats().find(item => item.id === draw.stat);
+  const stat = STATS.find(item => item.id === draw.stat);
   const statChoice = $('stat-choice');
-  if (stat) {
-    const years = statYears(stat, settings.era, data, advancedRange);
-    const name = stat.id === 'games' ? 'Games' : stat.name;
-    if (statChoice.textContent !== `${name}: ${years}`) {
-      statChoice.replaceChildren(el('strong', '', `${name}:`), ' ', el('span', 'stat-years', years));
-    }
-  } else if (statChoice.textContent.trim() !== 'Pick your Stat') {
-    statChoice.replaceChildren(el('span', 'stat-placeholder', 'Pick your Stat'));
+  const years = statYears(stat, settings.era, data, advancedRange);
+  const name = stat.id === 'games' ? 'Games' : stat.name;
+  if (statChoice.textContent !== `${name}: ${years}`) {
+    statChoice.replaceChildren(el('strong', '', `${name}:`), ' ', el('span', 'stat-years', years));
   }
 
   const ids = clubIdsForDraw();
@@ -462,7 +458,7 @@ function renderDraw() {
   $('start').disabled = true;
   if (spinning) return;
 
-  const ready = ids.length === (different ? 2 : 1) && Boolean(stat);
+  const ready = ids.length === (different ? 2 : 1);
   const placeholder = $('assessment-placeholder');
   const details = $('assessment-details');
   const actions = $('assessment-actions');
@@ -507,7 +503,7 @@ function enterRound() {
   if (spinning) return;
   const ids = clubIdsForDraw();
   const clubIds = settings.mode === 'pvp' && !isDifferent() ? [ids[0], ids[0]] : ids;
-  round = createRound(settings, clubIds, draw.stat, clubIds.length > 1 ? Math.floor(Math.random() * 2) : 0);
+  round = createRound(settings, clubIds, draw.stat);
   save();
   renderRound();
   focusAtTop('round-title');
@@ -727,14 +723,14 @@ function submitPick(event) {
 
 function backToSetup() {
   round = null;
-  draw = { clubs: [], stat: null };
+  draw = { clubs: [], stat: DEFAULT_STAT };
   feedback = null;
   resetSearch();
   $('playing').hidden = true;
   $('setup').hidden = false;
   syncClubLogos();
   positionClubDraw();
-  positionStatWheel(null);
+  positionStatWheel(draw.stat);
   renderSettings();
   save();
   focusAtTop('setup-title');

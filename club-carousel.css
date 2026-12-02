@@ -45,20 +45,20 @@
   text-align: center;
 }
 
-.club-carousel-face :is(.club-logo, .club-jersey) {
-  width: clamp(2.5rem, 16cqi, 3.7rem);
-  height: clamp(2.5rem, 16cqi, 3.7rem);
+:is(.club-carousel-face, .club-slot) :is(.club-logo, .club-jersey) {
+  inline-size: clamp(2.5rem, 16cqi, 3.7rem);
+  block-size: clamp(2.5rem, 16cqi, 3.7rem);
 }
 
 /* These historical files have extra transparent space around the artwork. */
-.club-carousel-face .club-logo:is([src*='/Brisbane-Broncos-Logo-2000-'], [src*='/New-Zealand-Warriors-Logo-2002.']) {
+:is(.club-carousel-face, .club-slot) .club-logo:is([src*='/Brisbane-Broncos-Logo-2000-'], [src*='/New-Zealand-Warriors-Logo-2002.']) {
   scale: 1.5;
 }
-.club-carousel-face .club-logo:is([src*='/Wests-Tigers-Logo-2005-'], [src$='/623c9e0b9672bdbccc6e73c8.png']) {
+:is(.club-carousel-face, .club-slot) .club-logo:is([src*='/Wests-Tigers-Logo-2005-'], [src$='/623c9e0b9672bdbccc6e73c8.png']) {
   scale: 1.4;
 }
-.club-carousel-face .club-logo[src*='/Gold-Coast-Titans-Logo-2007-'] { scale: 1.55; }
-.club-carousel-face .club-logo[src$='/Parramatta-Eels-Logo-2004.png'] { scale: 1.3; }
+:is(.club-carousel-face, .club-slot) .club-logo[src*='/Gold-Coast-Titans-Logo-2007-'] { scale: 1.55; }
+:is(.club-carousel-face, .club-slot) .club-logo[src$='/Parramatta-Eels-Logo-2004.png'] { scale: 1.3; }
 
 .club-carousel-name {
   font: 1rem/1.1 var(--display);
