@@ -1,19 +1,5 @@
 const REVEAL_MS = 680;
 
-function visibleBounds(shell) {
-  const box = shell.getBoundingClientRect();
-  const visual = window.visualViewport;
-  const viewLeft = visual?.offsetLeft ?? 0;
-  const viewTop = visual?.offsetTop ?? 0;
-  const viewWidth = visual?.width ?? document.documentElement.clientWidth;
-  const viewHeight = visual?.height ?? document.documentElement.clientHeight;
-  const left = Math.max(box.left, viewLeft);
-  const top = Math.max(box.top, viewTop);
-  const width = Math.max(0, Math.min(box.right, viewLeft + viewWidth) - left);
-  const height = Math.max(0, Math.min(box.bottom, viewTop + viewHeight) - top);
-  return { left, top, width, height };
-}
-
 export function initClubTheme(shell, carousel) {
   const layer = document.createElement('div');
   layer.className = 'club-theme-layer';
@@ -27,9 +13,10 @@ export function initClubTheme(shell, carousel) {
   let reveal;
 
   function positionLayer() {
-    const bounds = visibleBounds(shell);
-    for (const [property, value] of Object.entries(bounds)) layer.style[property] = `${value}px`;
-    return bounds;
+    const box = shell.getBoundingClientRect();
+    for (const property of ['left', 'top', 'width', 'height']) {
+      layer.style.setProperty(`--frame-${property}`, `${box[property]}px`);
+    }
   }
 
   function schedulePosition() {
@@ -49,15 +36,13 @@ export function initClubTheme(shell, carousel) {
 
   function settle(colour) {
     surface = colour;
-    layer.style.setProperty('--club-surface', surface);
+    document.documentElement.style.setProperty('--club-surface', surface);
   }
 
   positionLayer();
   new ResizeObserver(schedulePosition).observe(shell);
   window.addEventListener('resize', schedulePosition);
   window.addEventListener('scroll', schedulePosition, { passive: true });
-  window.visualViewport?.addEventListener('resize', schedulePosition);
-  window.visualViewport?.addEventListener('scroll', schedulePosition);
 
   return {
     set(club, animate = false) {
@@ -66,7 +51,8 @@ export function initClubTheme(shell, carousel) {
       cancelReveal();
       if (colour === surface) return;
 
-      const { left, top, width, height } = positionLayer();
+      positionLayer();
+      const { left, top, width, height } = layer.getBoundingClientRect();
       if (!animate || reducedMotion.matches || !width || !height) {
         settle(colour);
         return;
