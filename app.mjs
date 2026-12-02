@@ -5,6 +5,7 @@ import {
 } from './game.mjs';
 
 const $ = id => document.getElementById(id);
+const gameShell = document.querySelector('.shell');
 const STORAGE_KEY = 'nrl500:v1';
 const rotations = { club: 0, stat: 0 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,6 +22,20 @@ let lower = null;
 let spinning = false;
 let feedback = '';
 let feedbackError = false;
+
+function fitPhonePreview() {
+  const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
+  const bodyStyle = getComputedStyle(document.body);
+  const availableHeight = window.innerHeight - parseFloat(bodyStyle.paddingTop) - parseFloat(bodyStyle.paddingBottom);
+  const scale = Math.min(1, Math.max(0.75, availableHeight / frameHeight));
+  document.body.style.setProperty('--preview-scale', scale);
+}
+
+function focusAtTop(heading) {
+  gameShell.scrollTop = 0;
+  window.scrollTo(0, 0);
+  $(heading).focus({ preventScroll: true });
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -183,8 +198,7 @@ function enterRound() {
   round = createRound(settings, clubIds, draw.stat, clubIds.length > 1 ? Math.floor(Math.random() * 2) : 0);
   save();
   renderRound();
-  window.scrollTo(0, 0);
-  $('round-title').focus({ preventScroll: true });
+  focusAtTop('round-title');
 }
 
 function renderRound() {
@@ -343,8 +357,7 @@ function backToSetup() {
   $('playing').hidden = true;
   $('setup').hidden = false;
   renderSettings();
-  window.scrollTo(0, 0);
-  $('setup-title').focus({ preventScroll: true });
+  focusAtTop('setup-title');
 }
 
 function bindEvents() {
@@ -405,6 +418,8 @@ async function initialise() {
   }
 }
 
+fitPhonePreview();
+window.addEventListener('resize', fitPhonePreview);
 initialise();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
