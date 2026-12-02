@@ -1,11 +1,11 @@
 const scope = self.registration.scope;
 const prefix = `nrl500:${scope}:`;
-const version = 9;
+const version = 10;
 const current = `${prefix}${version}`;
 const entry = new URL('index.html', scope).href;
 const assets = [
   'index.html', 'styles.css', 'app.mjs', 'game.mjs', 'manifest.webmanifest',
-  'data/players.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'data/players.json', 'data/club-logos.mjs', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/jersey-silhouette.png',
 ].map(path => new URL(path, scope).href);
 

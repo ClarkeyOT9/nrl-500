@@ -122,10 +122,6 @@ legend { padding: 0; margin: 0 0 0.36rem; color: var(--muted); font-size: 0.875r
 .assessment.warning strong { color: var(--warning); }
 .assess-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .data-note { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin: 0.85rem 0; }
-.artwork-settings { color: var(--muted); font-size: 0.875rem; }
-.artwork-settings summary { min-height: 2.75rem; padding-block: 0.75rem; cursor: pointer; }
-.artwork-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-#logo-status:not(:empty) { margin-top: 0.5rem; }
 
 .round-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.65rem; }
 .round-heading .round-mode { color: var(--muted); font-size: 0.875rem; font-weight: 680; margin: 0 0 0.38rem; }

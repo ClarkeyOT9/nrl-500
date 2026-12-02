@@ -1,0 +1,20 @@
+// Badge URLs from https://www.nrl.com/clubs/.
+export const CLUB_LOGOS = {
+  broncos: 'https://www.nrl.com/.theme/broncos/badge-light.svg?bust=202607140542',
+  bulldogs: 'https://www.nrl.com/.theme/bulldogs/badge-light.svg?bust=202510310458',
+  cowboys: 'https://www.nrl.com/.theme/cowboys/badge-light.svg?bust=202611260327',
+  dolphins: 'https://www.nrl.com/.theme/dolphins/badge-light.svg?bust=202611260327',
+  dragons: 'https://www.nrl.com/.theme/dragons/badge-light.svg?bust=202602250432',
+  eels: 'https://www.nrl.com/.theme/eels/badge-light.svg?bust=202610280144',
+  knights: 'https://www.nrl.com/.theme/knights/badge-light.svg?bust=202611262206',
+  manly: 'https://www.nrl.com/.theme/sea-eagles/badge-light.svg?bust=202611260327',
+  panthers: 'https://www.nrl.com/.theme/panthers/badge-light.svg?bust=202611260327',
+  rabbitohs: 'https://www.nrl.com/.theme/rabbitohs/badge-light.svg?bust=202611260327',
+  raiders: 'https://www.nrl.com/.theme/raiders/badge-light.svg?bust=202611260327',
+  roosters: 'https://www.nrl.com/.theme/roosters/badge.svg?bust=202611260327',
+  sharks: 'https://www.nrl.com/.theme/sharks/badge-light.svg?bust=202611260327',
+  storm: 'https://www.nrl.com/.theme/storm/badge-light.svg?bust=202611260327',
+  tigers: 'https://www.nrl.com/.theme/wests-tigers/badge-light.svg?bust=202611260327',
+  titans: 'https://www.nrl.com/.theme/titans/badge-light.svg?bust=202611050602',
+  warriors: 'https://www.nrl.com/.theme/warriors/badge-light.svg?bust=202611260327',
+};

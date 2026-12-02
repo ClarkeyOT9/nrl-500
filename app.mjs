@@ -3,11 +3,11 @@ import {
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, classicDartsBustReason,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
+import { CLUB_LOGOS } from './data/club-logos.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
 const STORAGE_KEY = 'nrl500:v1';
-const LOGO_STORAGE_KEY = 'nrl500:logo-links:v1';
 const rotations = { club: 0, stat: 0 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const buttonSettings = [...document.querySelectorAll('[data-setting]')];
@@ -23,7 +23,6 @@ let lower = null;
 let spinning = false;
 let feedback = '';
 let feedbackError = false;
-let logoLinks = {};
 
 function fitPhonePreview() {
   const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
@@ -82,24 +81,8 @@ function restore() {
 const clubFor = id => data.clubs.find(club => club.id === id);
 const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
 
-function parseLogoLinks(text) {
-  const links = JSON.parse(text);
-  if (!links || typeof links !== 'object' || Array.isArray(links)) throw new Error('Invalid logo list');
-  const entries = Object.entries(links);
-  if (!entries.length || entries.length > data.clubs.length) throw new Error('Invalid logo count');
-  return Object.fromEntries(entries.map(([id, value]) => {
-    if (!clubFor(id) || typeof value !== 'string') throw new Error('Invalid club or link');
-    const url = new URL(value);
-    if (url.origin !== 'https://www.nrl.com' || url.username || url.password ||
-        !/^\/\.theme\/[a-z-]+\/badge(?:-light)?\.svg$/.test(url.pathname)) {
-      throw new Error('Invalid badge URL');
-    }
-    return [id, url.href];
-  }));
-}
-
 function syncClubLogo(image) {
-  const source = navigator.onLine ? logoLinks[image.dataset.clubLogo] ?? null : null;
+  const source = navigator.onLine ? CLUB_LOGOS[image.dataset.clubLogo] ?? null : null;
   if (image.getAttribute('src') === source) return;
   image.hidden = true;
   if (source) image.src = source;
@@ -125,38 +108,6 @@ function clubLogo(id) {
   });
   syncClubLogo(image);
   return image;
-}
-
-function showLogoSettings(message = '') {
-  const count = Object.keys(logoLinks).length;
-  $('add-logos').textContent = count ? 'Replace logo links' : 'Add logo links';
-  $('remove-logos').hidden = !count;
-  $('logo-status').textContent = message || (count ? `${count} logo links saved on this device.` : '');
-}
-
-function saveLogoLinks(links, message) {
-  try {
-    if (Object.keys(links).length) localStorage.setItem(LOGO_STORAGE_KEY, JSON.stringify(links));
-    else localStorage.removeItem(LOGO_STORAGE_KEY);
-  } catch {
-    showLogoSettings('Logo links could not be saved on this device.');
-    return;
-  }
-  logoLinks = links;
-  syncClubLogos();
-  showLogoSettings(message);
-}
-
-async function importLogoLinks({ target: input }) {
-  const file = input.files[0];
-  input.value = '';
-  if (!file) return;
-  try {
-    if (file.size > 32768) throw new Error('Logo list is too large');
-    saveLogoLinks(parseLogoLinks(await file.text()));
-  } catch {
-    showLogoSettings('Choose a valid NRL 500 logo links file.');
-  }
 }
 
 function clubCaption(tag, club, prefix = '') {
@@ -464,12 +415,6 @@ function bindEvents() {
   $('spin-club').onclick = $('retry-club').onclick = () => spin('club');
   $('spin-stat').onclick = $('retry-stat').onclick = () => spin('stat');
   $('use-lower').onclick = () => updateSettings(settings.scoring === 'darts' ? 'dartsTarget' : 'target', lower);
-  $('add-logos').onclick = () => $('logo-file').click();
-  $('logo-file').addEventListener('change', importLogoLinks);
-  $('remove-logos').onclick = () => {
-    saveLogoLinks({}, 'Logo links removed.');
-    $('add-logos').focus();
-  };
   window.addEventListener('online', syncClubLogos);
   window.addEventListener('offline', syncClubLogos);
   $('start').onclick = enterRound;
@@ -505,13 +450,6 @@ async function initialise() {
     }
     players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
-    try {
-      const savedLinks = localStorage.getItem(LOGO_STORAGE_KEY);
-      if (savedLinks) logoLinks = parseLogoLinks(savedLinks);
-    } catch {
-      // Ignore invalid or unavailable saved links.
-    }
-    showLogoSettings();
     drawWheel('club', data.clubs);
     drawWheel('stat', STATS);
     setSpinAngle('club', data.clubs.findIndex(club => club.id === draw.clubs.at(-1)), data.clubs.length, false);
