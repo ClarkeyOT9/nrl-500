@@ -27,8 +27,9 @@
   width: var(--carousel-tile);
   aspect-ratio: 1;
   background: color-mix(in srgb, var(--club-color) 18%, var(--inset));
-  border: 1px solid color-mix(in srgb, var(--club-color) 40%, var(--line));
+  border: 1px solid var(--line);
   border-radius: 0.52rem;
+  background-clip: padding-box;
   pointer-events: none;
 }
 

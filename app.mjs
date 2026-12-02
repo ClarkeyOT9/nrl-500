@@ -181,7 +181,7 @@ function drawStatWheel() {
   const slices = STATS.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base)) ${step * index}deg ${step * (index + 1)}deg`);
   const start = -step / 2;
   const rims = `repeating-conic-gradient(from ${start}deg, var(--base) 0deg 0.8deg, transparent 0.8deg ${step}deg)`;
-  node.style.background = `${rims}, conic-gradient(from ${start}deg, ${slices.join(', ')})`;
+  node.style.backgroundImage = `${rims}, conic-gradient(from ${start}deg, ${slices.join(', ')})`;
   node.replaceChildren(...STATS.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
