@@ -97,12 +97,14 @@ legend { padding: 0; margin: 0 0 0.36rem; color: var(--muted); font-size: 0.875r
 }
 .slice-label { position: absolute; inset: 0; transform: rotate(var(--angle)); }
 .slice-label span { display: block; position: absolute; top: 12%; left: 50%; transform: translate(-50%, -50%); color: #f7f9fc; font-size: 0.75rem; font-weight: 850; letter-spacing: 0.04em; }
+.slice-label .club-logo { position: absolute; top: 22%; left: 50%; transform: translate(-50%, -50%); width: 1.2rem; height: 1.2rem; }
 .pointer { position: absolute; top: 0; left: calc(50% - 0.37rem); border: 0.37rem solid transparent; border-bottom: 0; border-top: 0.85rem solid var(--accent); filter: drop-shadow(0 1px 2px #000); }
 .hub { position: absolute; display: grid; place-items: center; inset: 35%; border: 1px solid #586475; border-radius: 50%; background: var(--inset); color: var(--text); font-size: 0.82rem; font-weight: 830; letter-spacing: 0.08em; }
 .draw-choice { min-height: 1.32em; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
 .draw-choice strong { color: var(--text); }
 .draw-choice .club-caption { justify-content: center; }
 .club-caption { display: flex; align-items: center; gap: 0.4rem; }
+.club-logo { width: 1.5rem; height: 1.5rem; flex: none; object-fit: contain; }
 .club-jersey {
   width: 1.4rem;
   height: 1.4rem;
@@ -120,6 +122,10 @@ legend { padding: 0; margin: 0 0 0.36rem; color: var(--muted); font-size: 0.875r
 .assessment.warning strong { color: var(--warning); }
 .assess-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .data-note { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin: 0.85rem 0; }
+.artwork-settings { color: var(--muted); font-size: 0.875rem; }
+.artwork-settings summary { min-height: 2.75rem; padding-block: 0.75rem; cursor: pointer; }
+.artwork-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+#logo-status:not(:empty) { margin-top: 0.5rem; }
 
 .round-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.65rem; }
 .round-heading .round-mode { color: var(--muted); font-size: 0.875rem; font-weight: 680; margin: 0 0 0.38rem; }
