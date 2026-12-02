@@ -104,8 +104,7 @@ function restore() {
 
 const clubFor = (id, era = settings.era) => clubPools.get(era).get(id);
 const roundEra = () => round.settings.era ?? 'all';
-const wantsDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
-const isDifferent = () => !settings.allClubs && wantsDifferent();
+const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
 const clubIdsForDraw = () => settings.allClubs ? [ALL_CLUB_ID] : draw.clubs;
 const availableClubs = () => data.clubs.filter(club => clubFor(club.id).players.length);
 const availableStats = () => STATS.filter(stat => statYears(stat, settings.era, data, advancedRange));
@@ -128,9 +127,11 @@ function positionClubDraw() {
 }
 
 function reconcileDraw() {
+  const different = isDifferent();
+  if (different) settings.allClubs = false;
   draw.clubs = draw.clubs.filter(id => clubFor(id).players.length);
-  if (wantsDifferent() && draw.clubs.length !== 2) draw.clubs = [];
-  if (!wantsDifferent()) draw.clubs = draw.clubs.slice(0, 1);
+  if (different && draw.clubs.length !== 2) draw.clubs = [];
+  if (!different) draw.clubs = draw.clubs.slice(0, 1);
   if (!availableStats().some(stat => stat.id === draw.stat)) draw.stat = null;
 }
 
@@ -287,7 +288,7 @@ async function spinStat() {
 }
 
 async function spin(kind) {
-  if (spinning) return;
+  if (spinning || (kind === 'all-clubs' && isDifferent())) return;
   spinning = true;
   if (kind === 'club') settings.allClubs = false;
   if (kind === 'all-clubs') settings.allClubs = !settings.allClubs;
@@ -368,7 +369,7 @@ function renderSettings() {
   }
   const pvp = settings.mode === 'pvp';
   const darts = settings.scoring === 'darts';
-  $('pvp-settings').hidden = !pvp || settings.allClubs;
+  $('pvp-settings').hidden = !pvp;
   $('target-settings').hidden = darts;
   $('target-settings').inert = darts;
   $('darts-settings').hidden = !darts;
@@ -402,13 +403,15 @@ function renderClubDraw(ids = clubIdsForDraw()) {
 }
 
 function renderDraw() {
+  const different = isDifferent();
   const spinClub = $('spin-club');
-  const spinLabel = isDifferent() ? 'Spin clubs' : 'Spin club';
+  const spinLabel = different ? 'Spin clubs' : 'Spin club';
   if (spinClub.textContent !== spinLabel) spinClub.textContent = spinLabel;
   const allClubs = $('all-clubs');
   const pressed = String(settings.allClubs);
   if (allClubs.getAttribute('aria-pressed') !== pressed) allClubs.setAttribute('aria-pressed', pressed);
-  for (const id of ['spin-club', 'all-clubs', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
+  allClubs.disabled = spinning || different;
+  for (const id of ['spin-club', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
   $('spin-stat').setAttribute('aria-disabled', String(spinning));
   renderClubDraw();
   const stat = availableStats().find(item => item.id === draw.stat);
@@ -424,7 +427,6 @@ function renderDraw() {
   }
 
   const ids = clubIdsForDraw();
-  const different = isDifferent();
   const assessment = $('assessment');
   assessment.classList.toggle('two-clubs', different);
   $('start').disabled = true;
@@ -464,6 +466,7 @@ function renderDraw() {
   } else if (wasPending) fadeIn(details);
   actions.hidden = !blocked;
   if (blocked && !showedActions) fadeIn(actions);
+  $('retry-club').textContent = settings.allClubs ? 'Spin club' : different ? 'Re-spin clubs' : 'Re-spin club';
   lower = blocked ? lowerTarget(clubs, stat.id, settings) : null;
   $('use-lower').hidden = !lower;
   if (lower) $('use-lower').textContent = `Play to ${lower.toLocaleString('en-AU')}`;
@@ -682,9 +685,13 @@ function bindEvents() {
     if (round.finished) $('result-title').focus({ preventScroll: true });
   };
   $('new-round').onclick = backToSetup;
-  $('exit').onclick = () => $('exit-dialog').showModal();
-  $('exit-dialog').addEventListener('close', () => {
-    if ($('exit-dialog').returnValue === 'end') backToSetup();
+  const exitDialog = $('exit-dialog');
+  $('exit').onclick = () => {
+    exitDialog.returnValue = '';
+    exitDialog.showModal();
+  };
+  exitDialog.addEventListener('close', () => {
+    if (exitDialog.returnValue === 'end') backToSetup();
   });
 }
 
