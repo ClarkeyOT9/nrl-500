@@ -1,5 +1,5 @@
 import {
-  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale,
+  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale, dartsTargetScale,
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
@@ -50,6 +50,10 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function fadeIn(node, from = 0) {
+  if (!reducedMotion.matches) node.animate([{ opacity: from }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 }
 
 function normalise(name) {
@@ -174,9 +178,15 @@ function clubJersey(club) {
   return jersey;
 }
 
+function clubMark(club) {
+  const mark = el('span', 'club-mark');
+  mark.append(clubLogo(club.id), clubJersey(club));
+  return mark;
+}
+
 function clubCaption(tag, club, prefix = '') {
   const caption = el(tag, 'club-caption');
-  caption.append(clubLogo(club.id), clubJersey(club), el('span', '', prefix + club.short));
+  caption.append(clubMark(club), el('span', '', prefix + club.short));
   return caption;
 }
 
@@ -194,7 +204,7 @@ function jerseyClub(club, playerId) {
 
 function makeClubTile(club) {
   const face = el('span', 'club-carousel-face');
-  face.append(clubLogo(club.id), clubJersey(club), el('span', 'club-carousel-name', club.short));
+  face.append(clubMark(club), el('span', 'club-carousel-name', club.short));
   return face;
 }
 
@@ -273,35 +283,65 @@ async function spin(kind) {
   }
 }
 
-function updateSettings(key, value) {
-  if (spinning || settings[key] === value) return;
-  settings[key] = value;
-  if (key === 'target') targetOverrides[targetKey()] = value;
-  if (key === 'era') {
+async function changeEra(era) {
+  if (spinning || settings.era === era) return;
+  const surfaces = [$('club-carousel'), $('club-slots'), $('stat-draw')];
+  const outgoing = [];
+  spinning = true;
+  renderSettings();
+  try {
+    if (!reducedMotion.matches) {
+      for (const node of surfaces) {
+        const opacity = getComputedStyle(node).opacity;
+        for (const animation of node.getAnimations()) animation.cancel();
+        outgoing.push(node.animate([{ opacity }, { opacity: 0 }], { duration: 100, easing: 'ease-in', fill: 'forwards' }));
+      }
+      await Promise.all(outgoing.map(animation => animation.finished));
+    }
+    settings.era = era;
     reconcileDraw();
     buildClubCarousel();
     drawStatWheel();
     positionStatWheel(draw.stat);
-  } else if (key === 'mode' || key === 'clubs') {
+  } finally {
+    for (const animation of outgoing) animation.cancel();
+    spinning = false;
+    renderSettings();
+    if (outgoing.length) for (const node of surfaces) fadeIn(node);
+    save();
+  }
+}
+
+function updateSettings(key, value) {
+  if (spinning || settings[key] === value) return;
+  settings[key] = value;
+  if (key === 'target') targetOverrides[targetKey()] = value;
+  if (key === 'mode' || key === 'clubs') {
     reconcileDraw();
     positionClubDraw();
   }
   renderSettings();
+  if (key === 'scoring') fadeIn($(value === 'darts' ? 'darts-settings' : 'target-settings'));
   save();
 }
 
 function renderSettings() {
   const { min, max, defaultTarget } = targetScale(draw.stat);
+  const dartsScale = dartsTargetScale(draw.stat);
   settings.target = targetOverrides[targetKey()] ?? defaultTarget;
   for (const button of buttonSettings) {
-    button.setAttribute('aria-pressed', String(String(settings[button.dataset.setting]) === button.dataset.value));
+    const { setting, value } = button.dataset;
+    button.setAttribute('aria-pressed', String(String(settings[setting]) === value));
+    if (setting === 'dartsTarget') button.textContent = (Number(value) * dartsScale).toLocaleString('en-AU');
     button.disabled = spinning;
   }
   const pvp = settings.mode === 'pvp';
   const darts = settings.scoring === 'darts';
   $('pvp-settings').hidden = !pvp || settings.allClubs;
   $('target-settings').hidden = darts;
+  $('target-settings').inert = darts;
   $('darts-settings').hidden = !darts;
+  $('darts-settings').inert = !darts;
   $('limit-label').textContent = pvp ? 'Picks per side' : 'Picks';
   $('target-value').textContent = settings.target.toLocaleString('en-AU');
   $('limit-value').textContent = settings.pickLimit;
@@ -321,7 +361,9 @@ function renderClubDraw(ids = clubIdsForDraw()) {
       const club = clubs[index];
       const slot = $(id);
       slot.closest('.club-slot').classList.toggle('has-club', Boolean(club));
-      slot.replaceChildren(club ? clubCaption('strong', club) : 'Awaiting draw');
+      const logo = slot.querySelector('[data-club-logo]');
+      if (club && logo?.dataset.clubLogo === club.id) syncClubLogo(logo);
+      else if (club || logo) slot.replaceChildren(club ? clubCaption('strong', club) : 'Awaiting draw');
     }
   }
   const status = different ? clubs.map((club, index) => `Team ${index ? 'B' : 'A'}: ${club.short}`).join('. ') : clubs[0]?.short ?? '';
@@ -347,23 +389,46 @@ function renderDraw() {
   }
 
   const ids = clubIdsForDraw();
-  const ready = !spinning && ids.length === (isDifferent() ? 2 : 1) && stat;
-  $('assessment').hidden = !ready;
+  const different = isDifferent();
+  const assessment = $('assessment');
+  assessment.classList.toggle('two-clubs', different);
   $('start').disabled = true;
-  for (const button of buttonSettings) button.disabled = spinning;
-  if (!ready) return;
+  if (spinning) return;
+
+  const ready = ids.length === (different ? 2 : 1) && Boolean(stat);
+  const placeholder = $('assessment-placeholder');
+  const details = $('assessment-details');
+  const actions = $('assessment-actions');
+  const wasPending = details.hidden;
+  const showedActions = !actions.hidden;
+  placeholder.hidden = ready;
+  details.hidden = !ready;
+  assessment.classList.toggle('pending', !ready);
+  if (!ready) {
+    assessment.classList.remove('warning');
+    actions.hidden = true;
+    lower = null;
+    if (!wasPending) fadeIn(placeholder, 0.45);
+    return;
+  }
 
   const clubs = ids.map(id => clubFor(id));
   const evaluations = clubs.map(club => assessDraw(club, stat.id, settings));
   const blocked = evaluations.some(check => !check.reachable);
-  $('assessment').classList.toggle('warning', blocked);
-  $('assessment-details').replaceChildren(...evaluations.map((check, index) => {
-    const message = el('p', 'assessment-line');
-    if (clubs.length > 1) message.append(clubCaption('span', clubs[index]), ' · ');
-    message.append(el('strong', '', check.label), ` · ${check.percentage.toLocaleString('en-AU')}%`);
-    return message;
-  }));
-  $('assessment-actions').hidden = !blocked;
+  const resultKey = JSON.stringify([settings.era, ids, evaluations]);
+  assessment.classList.toggle('warning', blocked);
+  if (details.dataset.result !== resultKey) {
+    details.dataset.result = resultKey;
+    details.replaceChildren(...evaluations.map((check, index) => {
+      const message = el('p', 'assessment-line');
+      if (clubs.length > 1) message.append(clubCaption('span', clubs[index]), ' · ');
+      message.append(el('strong', '', check.label), ` · ${check.percentage.toLocaleString('en-AU')}%`);
+      return message;
+    }));
+    fadeIn(details, wasPending ? 0 : 0.45);
+  } else if (wasPending) fadeIn(details);
+  actions.hidden = !blocked;
+  if (blocked && !showedActions) fadeIn(actions);
   lower = blocked ? lowerTarget(clubs, stat.id, settings) : null;
   $('use-lower').hidden = !lower;
   if (lower) $('use-lower').textContent = `Play to ${lower.toLocaleString('en-AU')}`;
@@ -388,7 +453,7 @@ function renderRound() {
   $('setup').hidden = true;
   $('playing').hidden = false;
   const period = era === 'all' ? '' : ` · ${statYears(stat, era, data, advancedRange)}`;
-  $('round-mode').textContent = `${pvp ? 'PvP' : 'Classic'} · ${darts ? 'Darts' : 'Target'} ${round.target}${period}`;
+  $('round-mode').textContent = `${pvp ? 'PvP' : 'Classic'} · ${darts ? 'Darts' : 'Target'} ${round.target.toLocaleString('en-AU')}${period}`;
   $('round-title').textContent = stat.name;
   $('exit').hidden = round.finished;
   $('scoreboard').replaceChildren(...round.sides.map((side, index) => {
@@ -403,7 +468,7 @@ function renderRound() {
     card.append(
       el('p', 'side', pvp ? `Side ${index === 0 ? 'A' : 'B'} · ${status}` : status),
       clubCaption('h2', club),
-      el('div', busted ? 'total busted' : 'total', darts ? remaining : total),
+      el('div', busted ? 'total busted' : 'total', (darts ? remaining : total).toLocaleString('en-AU')),
       el('p', 'hint score-target', darts ? 'Remaining to checkout' : busted ? `${-remaining} over target` : `${remaining} to target`),
       el('p', 'hint score-picks', darts ? `${side.picks.length} ${side.picks.length === 1 ? 'pick' : 'picks'} used` : `${picksLeft} ${picksLeft === 1 ? 'pick' : 'picks'} left`),
     );
@@ -550,6 +615,7 @@ function backToSetup() {
 function bindEvents() {
   for (const button of buttonSettings) button.addEventListener('click', () => {
     const { setting, value } = button.dataset;
+    if (setting === 'era') return changeEra(value);
     updateSettings(setting, setting === 'dartsTarget' ? Number(value) : value);
   });
   $('target-down').onclick = () => stepTarget(-1);
@@ -559,7 +625,10 @@ function bindEvents() {
   $('spin-club').onclick = $('retry-club').onclick = () => spin('club');
   $('all-clubs').onclick = () => spin('all-clubs');
   $('spin-stat').onclick = $('retry-stat').onclick = () => spin('stat');
-  $('use-lower').onclick = () => updateSettings(settings.scoring === 'darts' ? 'dartsTarget' : 'target', lower);
+  $('use-lower').onclick = () => {
+    if (settings.scoring === 'darts') updateSettings('dartsTarget', lower / dartsTargetScale(draw.stat));
+    else updateSettings('target', lower);
+  };
   window.addEventListener('online', syncClubLogos);
   window.addEventListener('offline', syncClubLogos);
   $('start').onclick = enterRound;

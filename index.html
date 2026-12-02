@@ -72,7 +72,7 @@
           </div>
           <p id="club-choice" class="sr-only" role="status"></p>
         </div>
-        <div class="wheel-control">
+        <div class="wheel-control" id="stat-draw">
           <div class="wheel-frame">
             <div id="stat-wheel" class="wheel" aria-hidden="true"></div>
             <span class="pointer" aria-hidden="true"></span>
@@ -90,44 +90,47 @@
             <button type="button" data-setting="scoring" data-value="darts" aria-pressed="false">Darts</button>
           </div>
         </div>
-        <div id="target-settings" class="settings-numbers">
-          <fieldset>
-            <legend>Target</legend>
-            <div class="stepper">
-              <button type="button" id="target-down" aria-label="Lower target">−</button>
-              <output id="target-value" aria-live="polite">500</output>
-              <button type="button" id="target-up" aria-label="Raise target">+</button>
+        <div class="scoring-options">
+          <div id="target-settings" class="settings-numbers">
+            <fieldset>
+              <legend>Target</legend>
+              <div class="stepper">
+                <button type="button" id="target-down" aria-label="Lower target">−</button>
+                <output id="target-value" aria-live="polite">500</output>
+                <button type="button" id="target-up" aria-label="Raise target">+</button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend id="limit-label">Picks</legend>
+              <div class="stepper">
+                <button type="button" id="limit-down" aria-label="Lower pick limit">−</button>
+                <output id="limit-value" aria-live="polite">13</output>
+                <button type="button" id="limit-up" aria-label="Raise pick limit">+</button>
+              </div>
+            </fieldset>
+          </div>
+          <div id="darts-settings" class="setting-row" hidden inert>
+            <span id="darts-label" class="setting-label">Start at</span>
+            <div class="segments" role="group" aria-labelledby="darts-label">
+              <button type="button" data-setting="dartsTarget" data-value="301" aria-pressed="false">301</button>
+              <button type="button" data-setting="dartsTarget" data-value="501" aria-pressed="true">501</button>
+              <button type="button" data-setting="dartsTarget" data-value="701" aria-pressed="false">701</button>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend id="limit-label">Picks</legend>
-            <div class="stepper">
-              <button type="button" id="limit-down" aria-label="Lower pick limit">−</button>
-              <output id="limit-value" aria-live="polite">13</output>
-              <button type="button" id="limit-up" aria-label="Raise pick limit">+</button>
-            </div>
-          </fieldset>
-        </div>
-        <div id="darts-settings" class="setting-row" hidden>
-          <span id="darts-label" class="setting-label">Start at</span>
-          <div class="segments" role="group" aria-labelledby="darts-label">
-            <button type="button" data-setting="dartsTarget" data-value="301" aria-pressed="false">301</button>
-            <button type="button" data-setting="dartsTarget" data-value="501" aria-pressed="true">501</button>
-            <button type="button" data-setting="dartsTarget" data-value="701" aria-pressed="false">701</button>
           </div>
         </div>
       </section>
 
       <div class="setup-finish">
-        <div id="assessment" class="assessment" aria-live="polite" hidden>
-          <div id="assessment-details"></div>
-          <div id="assessment-actions" class="assess-actions" hidden>
-            <button type="button" class="button subtle" id="retry-club">Re-spin club</button>
-            <button type="button" class="button subtle" id="retry-stat">Re-spin stat</button>
-            <button type="button" class="button subtle" id="use-lower" hidden></button>
-          </div>
+        <div id="assessment" class="assessment pending" aria-live="polite">
+          <p id="assessment-placeholder" class="assessment-line">Difficulty</p>
+          <div id="assessment-details" hidden></div>
         </div>
         <button type="button" class="button primary start" id="start" disabled>Start round</button>
+        <div id="assessment-actions" class="assess-actions" aria-label="Options for an unreachable draw" role="group" hidden>
+          <button type="button" class="button subtle" id="retry-club">Re-spin club</button>
+          <button type="button" class="button subtle" id="retry-stat">Re-spin stat</button>
+          <button type="button" class="button subtle" id="use-lower" hidden></button>
+        </div>
       </div>
       <p class="data-note" id="data-note">
         <a href="https://www.rugbyleagueproject.org/">Rugby League Project</a> ·

@@ -187,6 +187,9 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 }
 
 .draw, .scoring-settings { margin-top: 1.15rem; padding-top: 1.05rem; border-top: 1px solid var(--line); }
+.scoring-options { display: grid; }
+.scoring-options > * { grid-area: 1 / 1; }
+.scoring-options > [hidden] { display: grid !important; visibility: hidden; }
 .draw { display: grid; gap: 1.15rem; }
 #pvp-settings { margin-top: 0.2rem; }
 #pvp-settings .setting-label {
@@ -277,9 +280,11 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .stat-years { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .club-caption, .player-caption { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; }
+.club-mark { display: inline-grid; place-items: center; flex: none; }
+.club-mark > * { grid-area: 1 / 1; }
 .club-logo, .club-jersey { width: 1.48rem; height: 1.48rem; flex: none; }
 .club-logo { object-fit: contain; }
-.club-logo.league-logo-monochrome { filter: invert(1); }
+.club-logo.league-logo-monochrome { filter: brightness(0) invert(1); }
 .club-logo[data-club-logo='all-clubs']:not(.league-logo-monochrome) { object-fit: cover; }
 .club-jersey {
   display: inline-block;
@@ -287,12 +292,17 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   -webkit-mask: url('./icons/jersey-silhouette.png') center / contain no-repeat;
   mask: url('./icons/jersey-silhouette.png') center / contain no-repeat;
 }
-.club-logo:not([hidden]) + .club-jersey { display: none; }
+.club-mark > .club-jersey { transition: opacity 160ms ease-out; }
+.club-mark > .club-logo:not([hidden]) { animation: badge-appear 160ms ease-out; }
+.club-mark > .club-logo:not([hidden]) + .club-jersey { opacity: 0; }
+@keyframes badge-appear { from { opacity: 0; } }
 .player-caption > .club-jersey { width: 1.25rem; height: 1.25rem; }
 
-.assessment { display: grid; gap: 0.55rem; padding: 0.3rem 0 0.3rem 0.7rem; border-left: 2px solid var(--mint); }
+.assessment { --assessment-row-height: 1.48rem; display: grid; align-content: start; padding: 0.3rem 0 0.3rem 0.7rem; border-left: 2px solid var(--mint); }
+.assessment.two-clubs { min-block-size: calc(2 * var(--assessment-row-height) + 0.85rem); }
+.assessment.pending { border-color: var(--line); }
 .assessment.warning { border-color: var(--danger); }
-.assessment-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
+.assessment-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-block-size: var(--assessment-row-height); color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
 .assessment-line + .assessment-line { margin-top: 0.25rem; }
 .assessment strong { color: var(--mint); }
 .assessment.warning strong { color: var(--danger); }
@@ -448,4 +458,6 @@ dialog p { color: var(--muted); margin: 0.45rem 0 0.85rem; }
 @media (prefers-reduced-motion: reduce) {
   .wheel.is-spinning { transition: none; }
   .reveal { animation: none; }
+  .club-mark > .club-jersey { transition: none; }
+  .club-mark > .club-logo:not([hidden]) { animation: none; }
 }

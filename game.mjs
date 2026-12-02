@@ -6,9 +6,9 @@ export const STATS = [
   { id: 'bench', name: 'Bench games', wheelLabel: 'Bench', color: '#79c5ae' },
   { id: 'lineBreaks', name: 'Line Breaks', wheelLabel: 'Line Breaks', color: '#d49ee7', advanced: true },
   { id: 'tackleBreaks', name: 'Tackle Breaks', wheelLabel: 'Tackle Breaks', color: '#f39bb0', advanced: true },
-  { id: 'tackles', name: 'Tackles', wheelLabel: 'Tackles', color: '#b1b9e2', advanced: true },
+  { id: 'tackles', name: 'Tackles', wheelLabel: 'Tackles', color: '#b1b9e2', advanced: true, dartsMultiplier: 10 },
   { id: 'tryAssists', name: 'Try Assists', wheelLabel: 'Try Assists', color: '#adcf92', advanced: true },
-  { id: 'runMetres', name: 'Run Metres', wheelLabel: 'Run Metres', color: '#aad3df', advanced: true },
+  { id: 'runMetres', name: 'Run Metres', wheelLabel: 'Run Metres', color: '#aad3df', advanced: true, dartsMultiplier: 100 },
   { id: 'errors', name: 'Errors', wheelLabel: 'Errors', color: '#e38b73', advanced: true },
 ];
 
@@ -31,8 +31,12 @@ export function targetScale(stat) {
   return { step, min: step, max, defaultTarget };
 }
 
-export function activeTarget(settings) {
-  return settings.scoring === 'darts' ? settings.dartsTarget : settings.target;
+export function dartsTargetScale(stat) {
+  return STATS.find(item => item.id === stat)?.dartsMultiplier ?? 1;
+}
+
+export function activeTarget(settings, stat) {
+  return settings.scoring === 'darts' ? settings.dartsTarget * dartsTargetScale(stat) : settings.target;
 }
 
 function scoringValue(player, stat) {
@@ -95,7 +99,7 @@ function difficultyLabel(pressure) {
   return 'Easy';
 }
 
-export function assessDraw(club, stat, settings, remaining = activeTarget(settings)) {
+export function assessDraw(club, stat, settings, remaining = activeTarget(settings, stat)) {
   const values = club.players.map(player => scoringValue(player, stat)).filter(value => value > 0 && value <= remaining);
   const darts = settings.scoring === 'darts';
   const limit = darts ? values.length : settings.pickLimit;
@@ -110,10 +114,11 @@ export function assessDraw(club, stat, settings, remaining = activeTarget(settin
 }
 
 export function lowerTarget(clubs, stat, settings) {
-  const target = activeTarget(settings);
+  const target = activeTarget(settings, stat);
   const values = clubs.map(club => club.players.map(player => scoringValue(player, stat)));
   if (settings.scoring === 'darts') {
-    return DARTS_TARGETS.filter(value => value < target).reverse()
+    const multiplier = dartsTargetScale(stat);
+    return DARTS_TARGETS.map(value => value * multiplier).filter(value => value < target).reverse()
       .find(value => values.every(side => canCheckout(side, value)));
   }
   const { step } = targetScale(stat);
@@ -128,7 +133,7 @@ export function lowerTarget(clubs, stat, settings) {
 
 export function createRound(settings, clubIds, stat, starter = 0) {
   const sides = clubIds.map(club => ({ club, total: 0, status: 'playing', picks: [] }));
-  return { settings: { ...settings }, clubIds: [...clubIds], stat, target: activeTarget(settings), turn: starter, sides, finished: false };
+  return { settings: { ...settings }, clubIds: [...clubIds], stat, target: activeTarget(settings, stat), turn: starter, sides, finished: false };
 }
 
 export function getLocked(round) {
