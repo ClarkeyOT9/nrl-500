@@ -64,7 +64,7 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
   gap: 0.75rem;
   margin-inline: calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
   padding: var(--masthead-top) var(--gutter-right) 0.82rem var(--gutter-left);
-  background: var(--base);
+  background: var(--club-surface, var(--base));
   border-bottom: 1px solid var(--line);
 }
 
