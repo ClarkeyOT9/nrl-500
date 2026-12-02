@@ -6,6 +6,7 @@ export function initClubTheme(shell, carousel) {
   layer.setAttribute('aria-hidden', 'true');
   shell.before(layer);
   shell.classList.add('club-theme-enabled');
+  const revealTargets = [layer, shell.querySelector('.masthead')];
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let frame = 0;
@@ -29,8 +30,10 @@ export function initClubTheme(shell, carousel) {
 
   function cancelReveal() {
     if (!reveal) return;
-    reveal.animation.cancel();
-    reveal.wash.remove();
+    for (const { animation, wash } of reveal.washes) {
+      animation.cancel();
+      wash.remove();
+    }
     reveal = undefined;
   }
 
@@ -62,18 +65,27 @@ export function initClubTheme(shell, carousel) {
       const x = Math.min(width, Math.max(0, source.left + source.width / 2 - left));
       const y = Math.min(height, Math.max(0, source.top + source.height / 2 - top));
       const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
-      const wash = document.createElement('div');
-      wash.className = 'club-theme-wash';
-      wash.style.setProperty('--club-reveal', colour);
-      layer.append(wash);
+      const startTime = document.timeline.currentTime;
+      const washes = revealTargets.map(target => {
+        const bounds = target.getBoundingClientRect();
+        const centre = `${left + x - bounds.left}px ${top + y - bounds.top}px`;
+        const wash = document.createElement('div');
+        wash.className = 'club-theme-wash';
+        wash.style.setProperty('--club-reveal', colour);
+        target.append(wash);
 
-      const animation = wash.animate([
-        { clipPath: `circle(0px at ${x}px ${y}px)` },
-        { clipPath: `circle(${radius + 1}px at ${x}px ${y}px)` },
-      ], { duration: REVEAL_MS, easing: 'cubic-bezier(0.24, 0.72, 0.33, 1)', fill: 'forwards' });
-      reveal = { animation, wash, colour };
-      animation.onfinish = () => {
-        if (reveal?.animation !== animation) return;
+        const animation = wash.animate([
+          { clipPath: `circle(0px at ${centre})` },
+          { clipPath: `circle(${radius + 1}px at ${centre})` },
+        ], { duration: REVEAL_MS, easing: 'cubic-bezier(0.24, 0.72, 0.33, 1)', fill: 'forwards' });
+        if (startTime !== null) animation.startTime = startTime;
+        return { animation, wash };
+      });
+      const activeReveal = { washes, colour };
+      reveal = activeReveal;
+      const [pageWash] = washes;
+      pageWash.animation.onfinish = () => {
+        if (reveal !== activeReveal) return;
         settle(colour);
         cancelReveal();
       };

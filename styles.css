@@ -52,7 +52,7 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
   pointer-events: none;
   background: var(--club-surface, var(--base));
 }
-.club-theme-wash { position: absolute; inset: 0; background: var(--club-reveal); }
+.club-theme-wash { position: absolute; inset: 0; background: var(--club-reveal); pointer-events: none; }
 
 .masthead {
   position: sticky;
@@ -67,6 +67,7 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
   background: var(--club-surface, var(--base));
   border-bottom: 1px solid var(--line);
 }
+.masthead > .club-theme-wash { z-index: -1; }
 
 .wordmark {
   display: inline-flex;
@@ -433,6 +434,7 @@ dialog p { color: var(--muted); margin: 0.45rem 0 0.85rem; }
     height: var(--frame-height, 0px);
   }
   .masthead { position: static; margin-inline: 0; padding: 0.54rem 0 0.82rem; background: transparent; }
+  .masthead > .club-theme-wash { display: none; }
   .shell, dialog { zoom: var(--preview-scale, 1); }
 }
 .shell.club-theme-enabled { background: transparent; }
