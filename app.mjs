@@ -1,5 +1,5 @@
 import {
-  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale, dartsTargetScale,
+  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale, dartsTargetScore,
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
@@ -359,12 +359,11 @@ function updateSettings(key, value) {
 
 function renderSettings() {
   const { min, max, defaultTarget } = targetScale(draw.stat);
-  const dartsScale = dartsTargetScale(draw.stat);
   settings.target = targetOverrides[targetKey()] ?? defaultTarget;
   for (const button of buttonSettings) {
     const { setting, value } = button.dataset;
     button.setAttribute('aria-pressed', String(String(settings[setting]) === value));
-    if (setting === 'dartsTarget') button.textContent = (Number(value) * dartsScale).toLocaleString('en-AU');
+    if (setting === 'dartsTarget') button.textContent = dartsTargetScore(Number(value), draw.stat).toLocaleString('en-AU');
     button.disabled = spinning;
   }
   const pvp = settings.mode === 'pvp';
@@ -663,8 +662,11 @@ function bindEvents() {
   $('all-clubs').onclick = () => spin('all-clubs');
   $('spin-stat').onclick = $('retry-stat').onclick = () => spin('stat');
   $('use-lower').onclick = () => {
-    if (settings.scoring === 'darts') updateSettings('dartsTarget', lower / dartsTargetScale(draw.stat));
-    else updateSettings('target', lower);
+    if (!lower) return;
+    if (settings.scoring === 'darts') {
+      const preset = DARTS_TARGETS.find(value => dartsTargetScore(value, draw.stat) === lower);
+      if (preset !== undefined) updateSettings('dartsTarget', preset);
+    } else updateSettings('target', lower);
   };
   window.addEventListener('online', syncClubLogos);
   window.addEventListener('offline', syncClubLogos);

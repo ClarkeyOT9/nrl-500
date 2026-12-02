@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = `nrl500:${scope}:`;
-const version = 23;
+const version = 24;
 const current = `${prefix}${version}`;
 const entry = new URL('index.html', scope).href;
 const assets = [

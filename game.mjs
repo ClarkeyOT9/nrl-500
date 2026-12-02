@@ -31,12 +31,13 @@ export function targetScale(stat) {
   return { step, min: step, max, defaultTarget };
 }
 
-export function dartsTargetScale(stat) {
-  return STATS.find(item => item.id === stat)?.dartsMultiplier ?? 1;
+export function dartsTargetScore(preset, stat) {
+  const multiplier = STATS.find(item => item.id === stat)?.dartsMultiplier ?? 1;
+  return (preset - 1) * multiplier + 1;
 }
 
 export function activeTarget(settings, stat) {
-  return settings.scoring === 'darts' ? settings.dartsTarget * dartsTargetScale(stat) : settings.target;
+  return settings.scoring === 'darts' ? dartsTargetScore(settings.dartsTarget, stat) : settings.target;
 }
 
 function scoringValue(player, stat) {
@@ -117,8 +118,7 @@ export function lowerTarget(clubs, stat, settings) {
   const target = activeTarget(settings, stat);
   const values = clubs.map(club => club.players.map(player => scoringValue(player, stat)));
   if (settings.scoring === 'darts') {
-    const multiplier = dartsTargetScale(stat);
-    return DARTS_TARGETS.map(value => value * multiplier).filter(value => value < target).reverse()
+    return DARTS_TARGETS.map(preset => dartsTargetScore(preset, stat)).filter(value => value < target).reverse()
       .find(value => values.every(side => canCheckout(side, value)));
   }
   const { step } = targetScale(stat);
