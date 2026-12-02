@@ -19,6 +19,17 @@ export const DEFAULT_SETTINGS = {
   mode: 'classic', scoring: 'target', clubs: 'same', target: 500, pickLimit: 13, dartsTarget: 501,
 };
 
+const STAT_TARGET_LIMITS = {
+  tries: [25, 2000], games: [25, 6000], points: [50, 13000], goals: [25, 3000],
+  bench: [25, 2000], lineBreaks: [25, 1500], tackleBreaks: [50, 8000],
+  tackles: [500, 85000], tryAssists: [25, 1100], runMetres: [1000, 380000], errors: [25, 3000],
+};
+
+export function targetScale(stat) {
+  const [step, max] = STAT_TARGET_LIMITS[stat] ?? [100, MAX_TARGET];
+  return { step, min: step, max };
+}
+
 export function activeTarget(settings) {
   return settings.scoring === 'darts' ? settings.dartsTarget : settings.target;
 }
@@ -68,21 +79,28 @@ function difficultyLabel(pressure) {
 export function assessDraw(club, stat, settings, remaining = activeTarget(settings)) {
   const values = club.players.map(player => scoringValue(player, stat)).filter(value => value > 0 && value <= remaining);
   const limit = settings.scoring === 'darts' ? values.length : settings.pickLimit;
-  const reachable = fewestPicks(values, remaining)[remaining] <= limit;
   if (limit < values.length) values.sort((a, b) => b - a);
   const available = values.slice(0, limit).reduce((sum, value) => sum + value, 0);
+  const reachable = available >= remaining && fewestPicks(values, remaining)[remaining] <= limit;
   const percentage = Math.floor(100 * available / remaining);
   const label = reachable ? difficultyLabel(remaining / available) : 'Unreachable';
   return { reachable, percentage, label };
 }
 
-export function lowerTarget(clubs, stat, settings) {
+export function lowerTarget(clubs, stat, settings, recommended) {
   const target = activeTarget(settings);
+  const { step } = targetScale(stat);
+  const lowerSteps = Math.floor((target - 1) / step);
   const candidates = settings.scoring === 'darts'
     ? DARTS_TARGETS.filter(value => value < target).reverse()
-    : Array.from({ length: target / 100 - 1 }, (_, index) => target - 100 * (index + 1));
+    : Array.from({ length: lowerSteps }, (_, index) => (lowerSteps - index) * step);
+  if (settings.scoring === 'target' && recommended >= step && recommended < target && recommended % step) {
+    candidates.push(recommended);
+    candidates.sort((a, b) => b - a);
+  }
+  if (!candidates.length) return undefined;
   const limit = settings.scoring === 'darts' ? Infinity : settings.pickLimit;
-  const minimums = clubs.map(club => fewestPicks(club.players.map(player => scoringValue(player, stat)), target - 1));
+  const minimums = clubs.map(club => fewestPicks(club.players.map(player => scoringValue(player, stat)), candidates[0]));
   return candidates.find(value => minimums.every(minimum => Number.isFinite(minimum[value]) && minimum[value] <= limit));
 }
 

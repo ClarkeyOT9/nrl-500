@@ -1,10 +1,12 @@
 import {
-  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_TARGET, MAX_PICKS, assessDraw,
+  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, assessDraw, targetScale,
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
 import { initClubCarousel } from './club-carousel.mjs';
+import { initClubTheme } from './club-theme.mjs';
 import { CLUB_LOGOS } from './data/club-logos.mjs';
+import { TARGET_DEFAULTS } from './data/target-defaults.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
@@ -12,6 +14,7 @@ const STORAGE_KEY = 'nrl500:v1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const buttonSettings = [...document.querySelectorAll('[data-setting]')];
 const statusText = { banked: 'Banked', exact: 'Exact', bust: 'Bust', out: 'Out' };
+const targetOverrides = {};
 
 let data;
 let advancedRange;
@@ -24,6 +27,7 @@ let lower = null;
 let spinning = false;
 let feedback = null;
 let clubCarousel;
+let clubTheme;
 let statRotation = 0;
 
 function fitPhonePreview() {
@@ -54,7 +58,7 @@ function normalise(name) {
 
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings, round, draw }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings, round, draw, targetOverrides }));
   } catch {
     // Storage can be unavailable in some browser sessions. Play can continue.
   }
@@ -70,10 +74,17 @@ function restore() {
     })) {
       if (accepted.includes(prior[key])) settings[key] = prior[key];
     }
-    if (Number.isInteger(prior.target) && prior.target % 100 === 0 && prior.target >= 100 && prior.target <= MAX_TARGET) settings.target = prior.target;
     if (Number.isInteger(prior.pickLimit) && prior.pickLimit >= 1 && prior.pickLimit <= MAX_PICKS) settings.pickLimit = prior.pickLimit;
     if (Array.isArray(saved.draw?.clubs) && saved.draw.clubs.every(id => data.clubs.some(club => club.id === id))) draw.clubs = saved.draw.clubs;
     if (STATS.some(stat => stat.id === saved.draw?.stat)) draw.stat = saved.draw.stat;
+    if (saved.targetOverrides && typeof saved.targetOverrides === 'object') {
+      for (const key of ['undrawn', ...STATS.map(stat => stat.id)]) {
+        const value = saved.targetOverrides[key];
+        if (Number.isSafeInteger(value) && value > 0) targetOverrides[key] = keepTargetInRange(value, key);
+      }
+    } else if (Number.isSafeInteger(prior.target) && prior.target > 0 && prior.target !== DEFAULT_SETTINGS.target) {
+      targetOverrides[targetKey()] = keepTargetInRange(prior.target, draw.stat);
+    }
     if (saved.round?.sides?.length && saved.round.sides.every(side => data.clubs.some(club => club.id === side.club)) && STATS.some(stat => stat.id === saved.round.stat)) round = resumeRound(saved.round);
   } catch {
     // Ignore invalid or unavailable saved data.
@@ -82,6 +93,33 @@ function restore() {
 
 const clubFor = id => data.clubs.find(club => club.id === id);
 const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
+const targetKey = () => draw.stat ?? 'undrawn';
+
+function keepTargetInRange(value, stat) {
+  const { min, max } = targetScale(stat);
+  return Math.max(min, Math.min(max, value));
+}
+
+function recommendedTarget() {
+  if (!draw.stat) return DEFAULT_SETTINGS.target;
+  const clubs = draw.clubs.length ? draw.clubs : ['dolphins'];
+  return Math.min(...clubs.map(id => TARGET_DEFAULTS[id][draw.stat]));
+}
+
+function stepTarget(direction) {
+  const { step } = targetScale(draw.stat);
+  const currentStep = direction < 0 ? Math.ceil(settings.target / step) : Math.floor(settings.target / step);
+  const next = keepTargetInRange((currentStep + direction) * step, draw.stat);
+  const preset = recommendedTarget();
+  const crossesPreset = preset > Math.min(settings.target, next) && preset < Math.max(settings.target, next);
+  updateSettings('target', crossesPreset ? preset : next);
+}
+
+function positionClubDraw() {
+  const id = draw.clubs.at(-1) ?? null;
+  clubCarousel.moveTo(id, false);
+  clubTheme.set(clubFor(id));
+}
 
 function syncClubLogo(image) {
   const source = navigator.onLine ? CLUB_LOGOS[image.dataset.clubLogo] ?? null : null;
@@ -168,6 +206,7 @@ async function spinClubs() {
   renderClubDraw(revealed);
   for (const club of clubs) {
     await clubCarousel.moveTo(club.id);
+    clubTheme.set(club, true);
     revealed.push(club.id);
     renderClubDraw(revealed);
   }
@@ -179,6 +218,10 @@ async function spinStat() {
   const animate = !reducedMotion.matches;
   positionStatWheel(stat.id, animate);
   if (animate) await new Promise(resolve => setTimeout(resolve, 825));
+  if (!draw.stat && targetOverrides.undrawn !== undefined) {
+    targetOverrides[stat.id] = keepTargetInRange(targetOverrides.undrawn, stat.id);
+    delete targetOverrides.undrawn;
+  }
   draw.stat = stat.id;
 }
 
@@ -189,26 +232,29 @@ async function spin(kind) {
   try {
     if (kind === 'club') await spinClubs();
     else await spinStat();
-    save();
   } finally {
     spinning = false;
     renderSettings();
+    save();
   }
 }
 
 function updateSettings(key, value) {
   if (spinning || settings[key] === value) return;
   settings[key] = value;
+  if (key === 'target') targetOverrides[targetKey()] = value;
   if (key === 'mode' || key === 'clubs') {
     if (isDifferent() && draw.clubs.length !== 2) draw.clubs = [];
     if (!isDifferent()) draw.clubs = draw.clubs.slice(0, 1);
-    clubCarousel.moveTo(draw.clubs.at(-1) ?? null, false);
+    positionClubDraw();
   }
-  save();
   renderSettings();
+  save();
 }
 
 function renderSettings() {
+  settings.target = targetOverrides[targetKey()] ?? recommendedTarget();
+  const { min, max } = targetScale(draw.stat);
   for (const button of buttonSettings) {
     button.setAttribute('aria-pressed', String(String(settings[button.dataset.setting]) === button.dataset.value));
     button.disabled = spinning;
@@ -219,10 +265,10 @@ function renderSettings() {
   $('target-settings').hidden = darts;
   $('darts-settings').hidden = !darts;
   $('limit-label').textContent = pvp ? 'Picks per side' : 'Picks';
-  $('target-value').textContent = settings.target;
+  $('target-value').textContent = settings.target.toLocaleString('en-AU');
   $('limit-value').textContent = settings.pickLimit;
-  $('target-down').disabled = spinning || settings.target <= 100;
-  $('target-up').disabled = spinning || settings.target >= MAX_TARGET;
+  $('target-down').disabled = spinning || settings.target <= min;
+  $('target-up').disabled = spinning || settings.target >= max;
   $('limit-down').disabled = spinning || settings.pickLimit <= 1;
   $('limit-up').disabled = spinning || settings.pickLimit >= MAX_PICKS;
   renderDraw();
@@ -278,9 +324,9 @@ function renderDraw() {
     return message;
   }));
   $('assessment-actions').hidden = !blocked;
-  lower = blocked ? lowerTarget(clubs, stat.id, settings) : null;
+  lower = blocked ? lowerTarget(clubs, stat.id, settings, recommendedTarget()) : null;
   $('use-lower').hidden = !lower;
-  if (lower) $('use-lower').textContent = `Play to ${lower}`;
+  if (lower) $('use-lower').textContent = `Play to ${lower.toLocaleString('en-AU')}`;
   $('start').disabled = blocked;
 }
 
@@ -445,12 +491,12 @@ function backToSetup() {
   draw = { clubs: [], stat: null };
   feedback = null;
   resetSearch();
-  save();
   $('playing').hidden = true;
   $('setup').hidden = false;
-  clubCarousel.moveTo(null, false);
+  positionClubDraw();
   positionStatWheel(null);
   renderSettings();
+  save();
   focusAtTop('setup-title');
 }
 
@@ -459,8 +505,8 @@ function bindEvents() {
     const { setting, value } = button.dataset;
     updateSettings(setting, setting === 'dartsTarget' ? Number(value) : value);
   });
-  $('target-down').onclick = () => updateSettings('target', settings.target - 100);
-  $('target-up').onclick = () => updateSettings('target', settings.target + 100);
+  $('target-down').onclick = () => stepTarget(-1);
+  $('target-up').onclick = () => stepTarget(1);
   $('limit-down').onclick = () => updateSettings('pickLimit', settings.pickLimit - 1);
   $('limit-up').onclick = () => updateSettings('pickLimit', settings.pickLimit + 1);
   $('spin-club').onclick = $('retry-club').onclick = () => spin('club');
@@ -509,7 +555,8 @@ async function initialise() {
     players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
     clubCarousel = initClubCarousel($('club-carousel'), data.clubs, makeClubTile);
-    clubCarousel.moveTo(draw.clubs.at(-1) ?? null, false);
+    clubTheme = initClubTheme(gameShell, $('club-carousel'));
+    positionClubDraw();
     drawStatWheel();
     positionStatWheel(draw.stat);
     $('data-note').textContent = `${data.clubs.length} clubs · Rugby League Project · Champion Data`;

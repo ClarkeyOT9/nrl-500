@@ -31,6 +31,7 @@ h1 { font-size: clamp(2.15rem, 11.4cqi, 2.6rem); line-height: 1.06; letter-spaci
 h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
 
 .shell {
+  position: relative;
   width: 100%;
   max-width: var(--phone-width);
   margin: auto;
@@ -38,6 +39,14 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
   padding: max(0.78rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right))
     max(1.75rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left));
 }
+
+.club-theme-layer {
+  position: fixed;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--club-surface, var(--base));
+}
+.club-theme-wash { position: absolute; inset: 0; background: var(--club-reveal); }
 
 .masthead {
   display: flex;
@@ -85,7 +94,7 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
 .settings { display: grid; gap: 0.46rem; }
 .setting-row {
   display: grid;
-  grid-template-columns: minmax(4.55rem, 1fr) minmax(0, 2.15fr);
+  grid-template-columns: clamp(4.65rem, 30cqi, 7.3rem) minmax(0, 1fr);
   gap: 0.55rem;
   align-items: center;
   min-width: 0;
@@ -122,8 +131,8 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 
 .settings-numbers {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.95rem;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0.65rem;
   margin-top: 0.58rem;
 }
 .stepper { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; align-items: center; border-bottom: 1px solid var(--line); }
@@ -136,7 +145,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   font-size: 1.2rem;
 }
 .stepper button:disabled { opacity: 0.6; }
-.stepper output { text-align: center; font-size: 1.25rem; font-variant-numeric: tabular-nums; font-weight: 750; }
+.stepper output { text-align: center; font-size: clamp(1rem, 5cqi, 1.25rem); font-variant-numeric: tabular-nums; font-weight: 750; }
 
 .button {
   display: inline-flex;
@@ -163,7 +172,14 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 
 .draw, .scoring-settings { margin-top: 1.15rem; padding-top: 1.05rem; border-top: 1px solid var(--line); }
 .draw { display: grid; gap: 1.15rem; }
-#pvp-settings { margin-top: 0.2rem; padding-left: 0.65rem; border-left: 2px solid var(--line); }
+#pvp-settings { margin-top: 0.2rem; }
+#pvp-settings .setting-label {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  padding-inline-start: 0.65rem;
+  border-inline-start: 2px solid var(--line);
+}
 .reveal { animation: setup-reveal 220ms ease-out both; }
 @keyframes setup-reveal {
   from { opacity: 0; transform: translateY(-0.25rem); }
@@ -391,6 +407,7 @@ dialog p { color: var(--muted); margin: 0.45rem 0 0.85rem; }
   }
   .shell, dialog { zoom: var(--preview-scale, 1); }
 }
+.shell.club-theme-enabled { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .wheel { transition: none; }
   .reveal { animation: none; }
