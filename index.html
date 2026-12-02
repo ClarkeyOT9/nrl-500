@@ -11,6 +11,7 @@
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./club-carousel.css">
   <title>NRL 500</title>
   <script type="module" src="./app.mjs"></script>
 </head>
@@ -29,26 +30,54 @@
         <h1 id="setup-title" tabindex="-1">Set up a round</h1>
       </div>
 
-      <section class="settings" aria-label="Match settings">
+      <section class="settings" aria-label="Game mode and clubs">
         <div class="setting-row">
-          <span id="mode-label" class="setting-label">Players</span>
+          <span id="mode-label" class="setting-label">Game mode</span>
           <div class="segments" role="group" aria-labelledby="mode-label">
             <button type="button" data-setting="mode" data-value="classic" aria-pressed="true">Classic</button>
             <button type="button" data-setting="mode" data-value="pvp" aria-pressed="false">PvP</button>
           </div>
         </div>
+        <div id="pvp-settings" class="setting-row reveal" hidden>
+          <span id="pvp-label" class="setting-label">Club draw</span>
+          <div class="segments" role="group" aria-labelledby="pvp-label">
+            <button type="button" data-setting="clubs" data-value="same" aria-pressed="true">Same club</button>
+            <button type="button" data-setting="clubs" data-value="different" aria-pressed="false">Different clubs</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="draw" aria-label="The draw">
+        <div id="club-slots" class="club-slots reveal" aria-label="Team clubs" hidden>
+          <article class="club-slot">
+            <h2>Team A</h2>
+            <div id="team-a-club" class="club-slot-choice">Awaiting draw</div>
+          </article>
+          <article class="club-slot">
+            <h2>Team B</h2>
+            <div id="team-b-club" class="club-slot-choice">Awaiting draw</div>
+          </article>
+        </div>
+        <div class="wheel-control club-control">
+          <div id="club-carousel" class="club-carousel" aria-hidden="true"></div>
+          <button type="button" class="button secondary" id="spin-club">Spin club</button>
+          <p id="club-choice" class="sr-only" role="status"></p>
+        </div>
+        <div class="wheel-control">
+          <div class="wheel-frame" aria-hidden="true">
+            <div id="stat-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">Stat</span>
+          </div>
+          <button type="button" class="button secondary" id="spin-stat">Spin stat</button>
+          <div class="draw-choice" id="stat-choice" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="settings scoring-settings" aria-label="Scoring settings">
         <div class="setting-row">
           <span id="scoring-label" class="setting-label">Scoring</span>
           <div class="segments" role="group" aria-labelledby="scoring-label">
             <button type="button" data-setting="scoring" data-value="target" aria-pressed="true">Target</button>
             <button type="button" data-setting="scoring" data-value="darts" aria-pressed="false">Darts</button>
-          </div>
-        </div>
-        <div id="pvp-settings" class="setting-row" hidden>
-          <span id="pvp-label" class="setting-label">Club draw</span>
-          <div class="segments" role="group" aria-labelledby="pvp-label">
-            <button type="button" data-setting="clubs" data-value="same" aria-pressed="true">Same club</button>
-            <button type="button" data-setting="clubs" data-value="different" aria-pressed="false">Different clubs</button>
           </div>
         </div>
         <div id="target-settings" class="settings-numbers">
@@ -79,24 +108,7 @@
         </div>
       </section>
 
-      <section class="draw" aria-labelledby="draw-title">
-        <h2 id="draw-title">The draw</h2>
-        <div class="wheel-grid">
-          <div class="wheel-control">
-            <div class="wheel-frame" aria-hidden="true">
-              <div id="club-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">Club</span>
-            </div>
-            <button type="button" class="button secondary" id="spin-club">Spin club</button>
-            <div class="draw-choice" id="club-choice" aria-live="polite"></div>
-          </div>
-          <div class="wheel-control">
-            <div class="wheel-frame" aria-hidden="true">
-              <div id="stat-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">Stat</span>
-            </div>
-            <button type="button" class="button secondary" id="spin-stat">Spin stat</button>
-            <div class="draw-choice" id="stat-choice" aria-live="polite"></div>
-          </div>
-        </div>
+      <div class="setup-finish">
         <div id="assessment" class="assessment" aria-live="polite" hidden>
           <div id="assessment-details"></div>
           <div id="assessment-actions" class="assess-actions" hidden>
@@ -106,7 +118,7 @@
           </div>
         </div>
         <button type="button" class="button primary start" id="start" disabled>Start round</button>
-      </section>
+      </div>
       <p class="data-note" id="data-note"></p>
     </section>
 

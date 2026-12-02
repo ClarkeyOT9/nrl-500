@@ -9,7 +9,6 @@
   --mint: #aad7bd;
   --danger: #ff9982;
   --wheel-base: #28342c;
-  --wheel-divider: #171c19;
   --phone-width: 390px;
   --phone-height: 844px;
   --display: Georgia, 'Times New Roman', serif;
@@ -162,8 +161,31 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   .secondary:not(:disabled):hover, .subtle:not(:disabled):hover, .stepper button:not(:disabled):hover { background: var(--inset); }
 }
 
-.draw { display: grid; gap: 1rem; margin-top: 1.35rem; padding-top: 0.96rem; border-top: 1px solid var(--line); }
-.wheel-grid { display: grid; gap: 1.15rem; }
+.draw, .scoring-settings { margin-top: 1.15rem; padding-top: 1.05rem; border-top: 1px solid var(--line); }
+.draw { display: grid; gap: 1.15rem; }
+#pvp-settings { margin-top: 0.2rem; padding-left: 0.65rem; border-left: 2px solid var(--line); }
+.reveal { animation: setup-reveal 220ms ease-out both; }
+@keyframes setup-reveal {
+  from { opacity: 0; transform: translateY(-0.25rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.club-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+.club-slot {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0.65rem 0.4rem 0.38rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.45rem;
+  text-align: center;
+}
+.club-slot h2 { font: 650 0.875rem/1.2 system-ui, sans-serif; color: var(--muted); }
+.club-slot-choice { display: grid; place-items: center; font-size: 0.875rem; color: var(--muted); }
+.club-slot.has-club { border-style: solid; background: var(--inset); }
+.club-slot .club-caption { flex-direction: column; color: var(--text); }
+.club-slot :is(.club-logo, .club-jersey) { width: 2.65rem; height: 2.65rem; }
 .wheel-control { min-width: 0; display: grid; gap: 0.66rem; justify-items: center; text-align: center; }
 .wheel-control + .wheel-control { padding-top: 1.15rem; border-top: 1px solid var(--line); }
 .wheel-control .secondary { width: min(100%, 16rem); }
@@ -179,22 +201,13 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .slice-label { position: absolute; inset: 0; transform: rotate(var(--angle)); }
 .slice-label .slice-code {
   position: absolute;
-  top: 10.5%;
+  top: 16%;
   left: 50%;
   transform: translate(-50%, -50%);
   color: #fff9e9;
-  font-size: 0.7rem;
+  font-size: 0.85rem;
   font-weight: 850;
-  letter-spacing: 0.045em;
-}
-#stat-wheel .slice-code { top: 16%; font-size: 0.94rem; letter-spacing: 0; white-space: nowrap; }
-.slice-label :is(.club-logo, .club-jersey) {
-  position: absolute;
-  top: 21%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 1.15rem;
-  height: 1.15rem;
+  white-space: nowrap;
 }
 .pointer {
   position: absolute;
@@ -238,6 +251,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .assessment.warning strong { color: var(--danger); }
 .assess-actions { display: flex; gap: 0.2rem; flex-wrap: wrap; }
 .assess-actions .subtle { padding-inline: 0.45rem; border-bottom-color: var(--line); }
+.setup-finish { display: grid; gap: 0.8rem; margin-top: 1.15rem; }
 .start { width: 100%; }
 .data-note { margin-top: 1.15rem; line-height: 1.45; }
 
@@ -367,4 +381,7 @@ dialog p { color: var(--muted); margin: 0.45rem 0 0.85rem; }
   }
   .shell, dialog { zoom: var(--preview-scale, 1); }
 }
-@media (prefers-reduced-motion: reduce) { .wheel { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .wheel { transition: none; }
+  .reveal { animation: none; }
+}

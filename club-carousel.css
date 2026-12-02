@@ -1,0 +1,55 @@
+.club-carousel {
+  --carousel-tile: clamp(6rem, 41cqi, 9.25rem);
+  --carousel-gap: clamp(0.45rem, 3cqi, 0.72rem);
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding-block: 0.1rem;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 36%, #000 64%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 36%, #000 64%, transparent);
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.club-carousel-track {
+  position: relative;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  gap: var(--carousel-gap);
+}
+
+.club-carousel-tile {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--carousel-tile);
+  width: var(--carousel-tile);
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--club-color) 18%, var(--inset));
+  border: 1px solid color-mix(in srgb, var(--club-color) 40%, var(--line));
+  border-radius: 0.52rem;
+  pointer-events: none;
+}
+
+.club-carousel-tile.is-current { border-color: var(--accent); }
+
+.club-carousel-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.48rem;
+  min-width: 0;
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+.club-carousel-face :is(.club-logo, .club-jersey) {
+  width: clamp(2.5rem, 16cqi, 3.7rem);
+  height: clamp(2.5rem, 16cqi, 3.7rem);
+}
+
+.club-carousel-name {
+  font: 1rem/1.1 var(--display);
+  overflow-wrap: anywhere;
+}

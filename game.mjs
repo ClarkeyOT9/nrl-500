@@ -1,7 +1,9 @@
 export const STATS = [
-  { id: 'tries', name: 'Tries', code: 'TRY', color: '#d5f463' },
-  { id: 'games', name: 'Games played', code: 'GMS', color: '#88aaff' },
-  { id: 'points', name: 'Points', code: 'PTS', color: '#f4a979' },
+  { id: 'tries', name: 'Tries', color: '#d5f463' },
+  { id: 'games', name: 'Games played', color: '#88aaff' },
+  { id: 'points', name: 'Points', color: '#f4a979' },
+  { id: 'goals', name: 'Goals', color: '#f2cd74' },
+  { id: 'bench', name: 'Bench games', color: '#79c5ae' },
 ];
 
 export const DARTS_TARGETS = [301, 501, 701];

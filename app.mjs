@@ -3,12 +3,12 @@ import {
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, classicDartsBustReason,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
+import { initClubCarousel } from './club-carousel.mjs';
 import { CLUB_LOGOS } from './data/club-logos.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
 const STORAGE_KEY = 'nrl500:v1';
-const rotations = { club: 0, stat: 0 };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const buttonSettings = [...document.querySelectorAll('[data-setting]')];
 const statusText = { banked: 'Banked', exact: 'Exact', bust: 'Bust', out: 'Out' };
@@ -22,6 +22,8 @@ let selected = null;
 let lower = null;
 let spinning = false;
 let feedback = null;
+let clubCarousel;
+let statRotation = 0;
 
 function fitPhonePreview() {
   const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
@@ -128,55 +130,67 @@ function playerCaption(name, club) {
   return caption;
 }
 
-function drawWheel(kind, items) {
-  const node = $(`${kind}-wheel`);
-  const step = 360 / items.length;
-  const slices = items.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base, #141920)) ${step * index}deg ${step * (index + 1)}deg`);
-  const colours = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
-  node.style.background = colours;
-  if (items.length > 8) {
-    const separators = `repeating-conic-gradient(from ${-step / 2}deg, var(--wheel-divider, #101317) 0deg 1deg, transparent 1deg ${step}deg)`;
-    node.style.background = `${separators}, ${colours}`;
-  }
-  node.replaceChildren(...items.map((item, index) => {
+function makeClubTile(club) {
+  const face = el('span', 'club-carousel-face');
+  face.append(clubLogo(club.id), clubJersey(club), el('span', 'club-carousel-name', club.short));
+  return face;
+}
+
+function drawStatWheel() {
+  const node = $('stat-wheel');
+  const step = 360 / STATS.length;
+  const slices = STATS.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base)) ${step * index}deg ${step * (index + 1)}deg`);
+  node.style.background = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
+  node.replaceChildren(...STATS.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
-    label.append(el('span', 'slice-code', kind === 'club' ? item.code : item.name));
-    if (kind === 'club') label.append(clubLogo(item.id), clubJersey(item));
+    label.append(el('span', 'slice-code', item.name));
     return label;
   }));
 }
 
-function setSpinAngle(kind, index, length, animate) {
-  if (index < 0) return;
-  const landing = (360 - index * 360 / length) % 360;
-  const previous = rotations[kind];
-  const angle = animate ? previous + 1080 + (landing - previous % 360 + 360) % 360 : landing;
-  rotations[kind] = angle;
-  $(`${kind}-wheel`).style.transform = `rotate(${angle}deg)`;
+function positionStatWheel(statId, animate = false) {
+  const index = STATS.findIndex(stat => stat.id === statId);
+  const landing = index < 0 ? 0 : (360 - index * 360 / STATS.length) % 360;
+  statRotation = animate ? statRotation + 1080 + (landing - statRotation % 360 + 360) % 360 : landing;
+  $('stat-wheel').style.transform = `rotate(${statRotation}deg)`;
 }
 
 const randomItem = items => items[Math.floor(Math.random() * items.length)];
 
+async function spinClubs() {
+  const first = randomItem(data.clubs);
+  const clubs = isDifferent() ? [first, randomItem(data.clubs.filter(club => club !== first))] : [first];
+  const revealed = [];
+  renderClubDraw(revealed);
+  for (const club of clubs) {
+    await clubCarousel.moveTo(club.id);
+    revealed.push(club.id);
+    renderClubDraw(revealed);
+  }
+  draw.clubs = revealed;
+}
+
+async function spinStat() {
+  const stat = randomItem(STATS);
+  const animate = !reducedMotion.matches;
+  positionStatWheel(stat.id, animate);
+  if (animate) await new Promise(resolve => setTimeout(resolve, 825));
+  draw.stat = stat.id;
+}
+
 async function spin(kind) {
   if (spinning) return;
   spinning = true;
-  const items = kind === 'club' ? data.clubs : STATS;
-  const item = randomItem(items);
-  let finalItem = item;
-  let clubs = [item.id];
-  if (kind === 'club' && isDifferent()) {
-    finalItem = randomItem(items.filter(candidate => candidate.id !== item.id));
-    clubs = [item.id, finalItem.id];
+  renderSettings();
+  try {
+    if (kind === 'club') await spinClubs();
+    else await spinStat();
+    save();
+  } finally {
+    spinning = false;
+    renderSettings();
   }
-  renderDraw();
-  setSpinAngle(kind, items.indexOf(finalItem), items.length, true);
-  await new Promise(resolve => setTimeout(resolve, reducedMotion.matches ? 0 : 825));
-  if (kind === 'club') draw.clubs = clubs;
-  else draw.stat = item.id;
-  spinning = false;
-  save();
-  renderDraw();
 }
 
 function updateSettings(key, value) {
@@ -185,7 +199,7 @@ function updateSettings(key, value) {
   if (key === 'mode' || key === 'clubs') {
     if (isDifferent() && draw.clubs.length !== 2) draw.clubs = [];
     if (!isDifferent()) draw.clubs = draw.clubs.slice(0, 1);
-    setSpinAngle('club', data.clubs.findIndex(club => club.id === draw.clubs.at(-1)), data.clubs.length, false);
+    clubCarousel.moveTo(draw.clubs.at(-1) ?? null, false);
   }
   save();
   renderSettings();
@@ -211,18 +225,30 @@ function renderSettings() {
   renderDraw();
 }
 
+function renderClubDraw(ids = draw.clubs) {
+  const different = isDifferent();
+  const clubs = ids.map(clubFor);
+  $('club-slots').hidden = !different;
+  if (different) {
+    for (const [index, id] of ['team-a-club', 'team-b-club'].entries()) {
+      const club = clubs[index];
+      const slot = $(id);
+      slot.closest('.club-slot').classList.toggle('has-club', Boolean(club));
+      slot.replaceChildren(club ? clubCaption('strong', club) : 'Awaiting draw');
+    }
+  }
+  const status = different ? clubs.map((club, index) => `Team ${index ? 'B' : 'A'}: ${club.short}`).join('. ') : clubs[0]?.short ?? '';
+  if ($('club-choice').textContent !== status) $('club-choice').textContent = status;
+}
+
 function renderDraw() {
   $('spin-club').textContent = isDifferent() ? 'Spin clubs' : 'Spin club';
   for (const id of ['spin-club', 'spin-stat', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
-  const clubChoices = draw.clubs.map((id, index) => {
-    const side = isDifferent() ? `Side ${index === 0 ? 'A' : 'B'} · ` : '';
-    return clubCaption('strong', clubFor(id), side);
-  });
-  $('club-choice').replaceChildren(...clubChoices);
+  renderClubDraw();
   const stat = STATS.find(item => item.id === draw.stat);
   $('stat-choice').replaceChildren(...(stat ? [el('strong', '', stat.name)] : []));
 
-  const ready = !spinning && draw.clubs.length && stat;
+  const ready = !spinning && draw.clubs.length === (isDifferent() ? 2 : 1) && stat;
   $('assessment').hidden = !ready;
   $('start').disabled = true;
   for (const button of buttonSettings) button.disabled = spinning;
@@ -409,6 +435,8 @@ function backToSetup() {
   save();
   $('playing').hidden = true;
   $('setup').hidden = false;
+  clubCarousel.moveTo(null, false);
+  positionStatWheel(null);
   renderSettings();
   focusAtTop('setup-title');
 }
@@ -459,10 +487,10 @@ async function initialise() {
     }
     players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
-    drawWheel('club', data.clubs);
-    drawWheel('stat', STATS);
-    setSpinAngle('club', data.clubs.findIndex(club => club.id === draw.clubs.at(-1)), data.clubs.length, false);
-    setSpinAngle('stat', STATS.findIndex(stat => stat.id === draw.stat), STATS.length, false);
+    clubCarousel = initClubCarousel($('club-carousel'), data.clubs, makeClubTile);
+    clubCarousel.moveTo(draw.clubs.at(-1) ?? null, false);
+    drawStatWheel();
+    positionStatWheel(draw.stat);
     $('data-note').textContent = `${data.clubs.length} clubs · ${data.firstSeason}–${data.lastSeason} · Rugby League Project`;
     bindEvents();
     $('loading').hidden = true;
