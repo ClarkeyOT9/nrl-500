@@ -1,6 +1,7 @@
 const scope = self.registration.scope;
 const prefix = `nrl500:${scope}:`;
-const current = `${prefix}7`;
+const version = 8;
+const current = `${prefix}${version}`;
 const entry = new URL('index.html', scope).href;
 const assets = [
   'index.html', 'styles.css', 'app.mjs', 'game.mjs', 'manifest.webmanifest',
@@ -9,7 +10,12 @@ const assets = [
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(current).then(cache => cache.addAll(assets.map(url => new Request(url, { cache: 'reload' })))));
+  const requests = assets.map(url => {
+    const asset = new URL(url);
+    asset.searchParams.set('v', version);
+    return new Request(asset, { cache: 'reload' });
+  });
+  event.waitUntil(caches.open(current).then(cache => cache.addAll(requests)));
 });
 
 self.addEventListener('activate', event => {
@@ -28,7 +34,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || (!mainPage && !assets.includes(url.href))) return;
   event.respondWith((async () => {
     const cache = await caches.open(current);
-    const cached = await cache.match(mainPage ? entry : url.href);
+    const cached = await cache.match(mainPage ? entry : url.href, { ignoreSearch: true });
     return cached || fetch(request);
   })());
 });
