@@ -9,14 +9,30 @@ export const ERAS = {
 
 export const ALL_CLUB = { id: ALL_CLUB_ID, name: 'All Clubs', short: 'All Teams', color: '#aebdab' };
 
-export function statYears(stat, era, base, advanced) {
+const RETIRED_CLUB_COLORS = {
+  'adelaide-rams': '#638ad8',
+  'balmain-tigers': '#edac45',
+  'gold-coast-chargers': '#52c8ba',
+  'illawarra-steelers': '#f06454',
+  'north-sydney-bears': '#dd5067',
+  'northern-eagles': '#c27b99',
+  'st-george-dragons': '#f25558',
+  'western-suburbs-magpies': '#e2e7e8',
+};
+
+export function statCoverage(stat, era, base, advanced) {
   const { firstSeason, lastSeason } = stat.advanced ? advanced : base;
   const { from = firstSeason, to = lastSeason } = ERAS[era];
   const start = Math.max(from, firstSeason);
   const end = Math.min(to, lastSeason);
-  if (start > end) return '';
-  if (era === '2020+' && start === from) return era;
-  return `${start}–${end}`;
+  return start <= end ? { start, end } : null;
+}
+
+export function statYears(stat, era, base, advanced) {
+  const range = statCoverage(stat, era, base, advanced);
+  if (!range) return '';
+  if (era === '2020+' && range.start === ERAS[era].from) return era;
+  return `${range.start}–${range.end}`;
 }
 
 function allClubPool(clubs) {
@@ -24,10 +40,9 @@ function allClubPool(clubs) {
   for (const club of clubs) {
     for (const player of club.players) {
       if (!players.has(player.id)) {
-        players.set(player.id, { id: player.id, name: player.name, primaryClub: { id: club.id, games: player.games } });
+        players.set(player.id, { id: player.id, name: player.name });
       }
       const total = players.get(player.id);
-      if (player.games > total.primaryClub.games) total.primaryClub = { id: club.id, games: player.games };
       for (const { id: stat } of STATS) {
         if (Number.isSafeInteger(player[stat])) total[stat] = (total[stat] ?? 0) + player[stat];
       }
@@ -38,7 +53,7 @@ function allClubPool(clubs) {
 
 export function buildClubPools(clubs, { eras, retiredClubs = [] }) {
   const allClubs = [...clubs, ...retiredClubs].map(club => ({
-    ...club, short: club.short ?? club.name, color: club.color ?? ALL_CLUB.color,
+    ...club, short: club.short ?? club.name, color: club.color ?? RETIRED_CLUB_COLORS[club.id] ?? ALL_CLUB.color,
   }));
   const pools = new Map();
   for (const era of Object.keys(ERAS)) {

@@ -154,13 +154,17 @@
           <button type="button" class="button subtle" id="close-side">Bank score</button>
         </div>
         <p id="pick-feedback" class="hint feedback" role="status" aria-live="polite"></p>
+        <button type="button" id="open-player-search" class="search-trigger" aria-haspopup="dialog" aria-controls="player-search-dialog">
+          <span class="search-icon" aria-hidden="true"></span>
+          <span id="player-search-label">Search player names</span>
+        </button>
         <form id="pick-form">
-          <label class="sr-only" for="player-search">Search player names</label>
-          <input id="player-search" type="search" placeholder="Search player names" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
-          <ul id="suggestions" class="suggestions" aria-label="Matching players" hidden></ul>
           <div id="confirmation" class="confirmation" hidden>
-            <strong id="confirm-name"></strong>
-            <button type="submit" class="button primary" id="confirm-pick">Lock in pick</button>
+            <div class="confirmation-heading">
+              <strong id="confirm-name"></strong>
+              <button type="submit" class="button primary" id="confirm-pick">Lock in pick</button>
+            </div>
+            <ul id="confirm-clubs" class="career-clubs" aria-label="Club career"></ul>
           </div>
         </form>
       </section>
@@ -175,6 +179,18 @@
       </section>
     </section>
   </main>
+  <dialog id="player-search-dialog" class="search-dialog" aria-label="Search players">
+    <form id="player-search-form" class="search-bar" role="search">
+      <div class="search-field">
+        <label class="sr-only" for="player-search">Search player names</label>
+        <span class="search-icon" aria-hidden="true"></span>
+        <input id="player-search" type="search" placeholder="Search player names" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" autofocus>
+      </div>
+      <button type="button" id="close-player-search" class="button subtle">Cancel</button>
+    </form>
+    <p id="search-feedback" class="hint feedback search-feedback" role="status" hidden></p>
+    <ul id="suggestions" class="suggestions" aria-label="Matching players" hidden></ul>
+  </dialog>
   <dialog id="exit-dialog" aria-labelledby="leave-title">
     <form method="dialog">
       <h2 id="leave-title">End this round?</h2>

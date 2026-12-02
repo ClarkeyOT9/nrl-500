@@ -177,10 +177,19 @@ function missingScoreWarning(stat, player, club) {
   return `No recorded ${name} total for ${player.name} ${scope}.`;
 }
 
+export function pickEligibilityWarning(round, club, player) {
+  if (!player) {
+    const scope = club.id === ALL_CLUB_ID ? 'in the NRL' : `for the ${club.short}`;
+    const period = round.settings.era && round.settings.era !== 'all' ? ' in this era' : '';
+    return `No premiership appearances ${scope}${period}.`;
+  }
+  if (scoringValue(player, round.stat) === undefined) return missingScoreWarning(round.stat, player, club);
+  return '';
+}
+
 export function pickWarning(round, club, id) {
   const player = club.players.find(player => player.id === id);
-  if (player && scoringValue(player, round.stat) === undefined) return missingScoreWarning(round.stat, player, club);
-  return classicDartsBustReason(round, club, id);
+  return pickEligibilityWarning(round, club, player) || classicDartsBustReason(round, club, id);
 }
 
 export function displayTotal(side) {
@@ -230,13 +239,9 @@ export function pickPlayer(round, clubs, id) {
   const club = clubs.find(club => club.id === side.club);
   if (getLocked(round).has(id)) return { error: 'That player has already been picked.' };
   const player = club.players.find(player => player.id === id);
-  if (!player) {
-    const scope = club.id === ALL_CLUB_ID ? 'in the NRL' : `for the ${club.short}`;
-    const period = round.settings.era && round.settings.era !== 'all' ? ' in this era' : '';
-    return { error: `No premiership appearances ${scope}${period}.` };
-  }
+  const warning = pickEligibilityWarning(round, club, player);
+  if (warning) return { error: warning };
   const value = scoringValue(player, round.stat);
-  if (value === undefined) return { error: missingScoreWarning(round.stat, player, club) };
   const blocked = classicDartsBustReason(round, club, id);
   if (blocked) return { error: blocked };
 

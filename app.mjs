@@ -1,15 +1,18 @@
 import {
   STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale, dartsTargetScore,
-  lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
+  lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickEligibilityWarning, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
 import { initClubCarousel } from './club-carousel.mjs';
 import { initClubTheme } from './club-theme.mjs';
 import { clubLogoUrl, ALL_CLUB_LOGO } from './data/club-logos.mjs';
-import { ALL_CLUB, ERAS, buildClubPools, statYears } from './stats-pools.mjs';
+import { ALL_CLUB, ERAS, buildClubPools, statCoverage, statYears } from './stats-pools.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
+const searchDialog = $('player-search-dialog');
+const searchInput = $('player-search');
+const searchTrigger = $('open-player-search');
 const STORAGE_KEY = 'nrl500:v1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const buttonSettings = [...document.querySelectorAll('[data-setting]')];
@@ -18,6 +21,7 @@ const targetOverrides = {};
 
 let data;
 let advancedRange;
+let careers;
 let players;
 let clubPools;
 let settings = { ...DEFAULT_SETTINGS };
@@ -192,16 +196,42 @@ function clubCaption(tag, club, prefix = '') {
   return caption;
 }
 
-function playerCaption(name, club) {
+function playerCaption(name, club, { ineligible = false, moreClubs = false } = {}) {
   const caption = el('span', 'player-caption');
-  caption.append(clubJersey(club), el('span', '', name));
+  const jersey = clubJersey(club);
+  jersey.classList.toggle('ineligible', ineligible);
+  if (moreClubs) {
+    const jerseys = el('span', 'player-jerseys');
+    const extra = el('span', 'extra-jersey', '+');
+    extra.setAttribute('aria-hidden', 'true');
+    jerseys.append(jersey, extra);
+    caption.append(jerseys, el('span', '', name), el('span', 'sr-only', 'Played for multiple clubs.'));
+  } else caption.append(jersey, el('span', '', name));
   return caption;
 }
 
 function jerseyClub(club, playerId) {
   if (club.id !== ALL_CLUB_ID) return club;
-  const player = club.players.find(item => item.id === playerId);
-  return clubFor(player?.primaryClub.id, roundEra()) ?? club;
+  return clubFor(careers.players[playerId]?.primaryClub, 'all') ?? club;
+}
+
+function careerYears({ first, last }, coverage, open = false) {
+  const years = el('span', 'player-years');
+  const outside = year => year < coverage.start || year > coverage.end;
+  const firstOutside = outside(first);
+  const lastOutside = outside(last);
+  const overlaps = first <= coverage.end && last >= coverage.start;
+  years.append(el('span', firstOutside ? 'outside-range' : '', first));
+  if (first !== last || open) {
+    years.append(el('span', !overlaps || (open && lastOutside) ? 'outside-range' : '', '–'));
+    if (!open) years.append(el('span', lastOutside ? 'outside-range' : '', last));
+    else years.append(el('span', 'sr-only', ` through ${last}, the latest season on record.`));
+  }
+  if (!overlaps) years.append(el('span', 'sr-only', ' Entirely outside scoring years.'));
+  else if (firstOutside && lastOutside) years.append(el('span', 'sr-only', ' Both endpoints are outside scoring years.'));
+  else if (firstOutside) years.append(el('span', 'sr-only', ' Start outside scoring years.'));
+  else if (lastOutside) years.append(el('span', 'sr-only', ' End outside scoring years.'));
+  return years;
 }
 
 function makeClubTile(club) {
@@ -484,6 +514,7 @@ function enterRound() {
 }
 
 function renderRound() {
+  const entering = $('playing').hidden;
   const pvp = round.sides.length === 2;
   const darts = round.settings.scoring === 'darts';
   const replyPick = isReplyPick(round);
@@ -495,7 +526,8 @@ function renderRound() {
   $('round-mode').textContent = `${pvp ? 'PvP' : 'Classic'} · ${darts ? 'Darts' : 'Target'} ${round.target.toLocaleString('en-AU')}${period}`;
   $('round-title').textContent = stat.name;
   $('exit').hidden = round.finished;
-  $('scoreboard').replaceChildren(...round.sides.map((side, index) => {
+  const scoreboard = $('scoreboard');
+  scoreboard.replaceChildren(...round.sides.map((side, index) => {
     const active = !round.finished && index === round.turn;
     const busted = side.status === 'bust';
     const total = displayTotal(side);
@@ -520,6 +552,10 @@ function renderRound() {
     }
     return card;
   }));
+  if (pvp && round.sides[0].club !== round.sides[1].club) {
+    const club = clubFor(round.sides[round.turn].club, era);
+    clubTheme.set(club, !entering, scoreboard.children[round.turn]);
+  }
 
   const summary = result(round);
   $('pick-panel').hidden = Boolean(summary);
@@ -542,12 +578,17 @@ function renderRound() {
 
   const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index, club: clubFor(side.club, era) })))
     .sort((a, b) => b.pick.order - a.pick.order);
+  const coverage = statCoverage(stat, era, data, advancedRange);
   $('history').hidden = history.length === 0;
   $('history-list').replaceChildren(...history.map(({ pick, index, club }) => {
     const row = el('li');
+    const player = el('div', 'history-player');
+    player.append(playerCaption(pick.name, jerseyClub(club, pick.id)));
+    const career = careers.players[pick.id];
+    if (career) player.append(careerYears(career, coverage));
     row.append(
       el('span', 'draft-side', pvp ? `Side ${index === 0 ? 'A' : 'B'}` : ''),
-      playerCaption(pick.name, jerseyClub(club, pick.id)),
+      player,
       el('span', pick.bust ? 'value busted' : 'value', pick.bust ? `${pick.value} · Bust` : `${darts && pick.value ? '−' : '+'}${pick.value}`),
     );
     return row;
@@ -562,58 +603,106 @@ function renderFeedback(status, detail) {
 
 function resetSearch() {
   selected = null;
-  $('player-search').value = '';
+  if (searchDialog.open) searchDialog.close();
+  searchInput.value = '';
+  searchTrigger.classList.remove('has-query');
+  $('player-search-label').textContent = searchInput.placeholder;
   $('confirmation').hidden = true;
+  $('confirm-clubs').replaceChildren();
   $('suggestions').hidden = true;
   $('suggestions').replaceChildren();
 }
 
+function positionPlayerSearch() {
+  if (!searchDialog.open) return;
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop ?? 0;
+  const height = viewport?.height ?? window.innerHeight;
+  searchDialog.style.setProperty('--search-top', `${top}px`);
+  searchDialog.style.setProperty('--search-height', `${height}px`);
+  searchDialog.style.setProperty('--search-left', `${viewport?.offsetLeft ?? 0}px`);
+  searchDialog.style.setProperty('--search-width', `${viewport?.width ?? window.innerWidth}px`);
+  searchDialog.style.setProperty('--search-bottom', window.innerHeight - top - height > 80 ? '0px' : '');
+}
+
+function openPlayerSearch() {
+  searchInput.value = selected ? $('player-search-label').textContent : '';
+  searchTrigger.focus({ preventScroll: true });
+  searchDialog.showModal();
+  positionPlayerSearch();
+  searchInput.focus({ preventScroll: true });
+  searchPlayers();
+}
+
+function searchMessage(message) {
+  const status = $('search-feedback');
+  status.hidden = !message;
+  renderFeedback(status, message ? { message, error: true } : null);
+}
+
+function previewPick(player, club, coverage) {
+  const blocked = pickWarning(round, club, player.id);
+  if (blocked) {
+    searchMessage(blocked);
+    return;
+  }
+  selected = player;
+  searchTrigger.classList.add('has-query');
+  $('player-search-label').textContent = searchInput.value.trim();
+  $('confirm-name').replaceChildren(playerCaption(player.name, jerseyClub(club, player.id)));
+  const latest = player.career.stints.filter(stint => stint.last === careers.lastSeason);
+  $('confirm-clubs').replaceChildren(...player.career.stints.map(stint => {
+    const row = el('li');
+    const name = stint.club === 'manly' ? 'Manly' : clubFor(stint.club, 'all').short;
+    row.append(el('span', '', name), careerYears(stint, coverage, latest.length === 1 && latest[0] === stint));
+    return row;
+  }));
+  $('confirmation').hidden = false;
+  searchDialog.close();
+  $('confirm-pick').focus();
+}
+
 function searchPlayers() {
-  const query = normalise($('player-search').value);
-  renderFeedback($('pick-feedback'), feedback);
-  selected = null;
-  $('confirmation').hidden = true;
-  $('suggestions').hidden = query.length < 2;
-  $('suggestions').replaceChildren();
+  const query = normalise(searchInput.value);
+  const suggestions = $('suggestions');
+  searchMessage('');
+  suggestions.hidden = query.length < 2;
+  suggestions.replaceChildren();
   if (query.length < 2) return;
 
   const locked = getLocked(round);
   const era = roundEra();
   const club = clubFor(round.sides[round.turn].club, era);
+  const stat = STATS.find(entry => entry.id === round.stat);
+  const coverage = statCoverage(stat, era, data, advancedRange);
+  const roster = new Map(club.players.map(player => [player.id, player]));
   const words = query.split(' ');
-  const matches = players.get(era).filter(player => words.every(word => player.search.includes(word)))
-    .sort((a, b) => Number(b.search.startsWith(query)) - Number(a.search.startsWith(query)))
-    .slice(0, 8);
+  const matches = players.filter(player => words.every(word => player.search.includes(word))).map(player => ({
+    player,
+    used: locked.has(player.id),
+    warning: pickEligibilityWarning(round, club, roster.get(player.id)),
+    rank: player.search === query ? 0 : player.search.startsWith(query) ? 1 : 2,
+  })).sort((a, b) => a.rank - b.rank || Number(Boolean(a.used || a.warning)) - Number(Boolean(b.used || b.warning)));
   if (!matches.length) {
-    $('suggestions').append(el('li', 'empty', 'No matching players.'));
+    suggestions.append(el('li', 'empty', 'No matching players.'));
     return;
   }
-  for (const player of matches) {
-    const jersey = jerseyClub(club, player.id);
+  suggestions.replaceChildren(...matches.map(({ player, used, warning }) => {
     const row = el('li');
     const button = el('button');
     button.type = 'button';
-    button.append(playerCaption(player.name, jersey));
-    button.disabled = locked.has(player.id);
-    if (player.era) button.append(el('span', 'hint player-era', player.era));
-    if (button.disabled) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
+    button.disabled = used;
+    button.append(playerCaption(player.name, jerseyClub(club, player.id), { ineligible: used || Boolean(warning), moreClubs: player.moreClubs }),
+      careerYears(player.career, coverage));
+    if (used) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
     button.addEventListener('click', () => {
-      const blocked = pickWarning(round, club, player.id);
-      if (blocked) {
-        renderFeedback($('pick-feedback'), { message: blocked, club: jersey, error: true });
-        return;
-      }
-      renderFeedback($('pick-feedback'), feedback);
-      selected = player;
-      const name = player.era ? `${player.name} (${player.era})` : player.name;
-      $('confirm-name').replaceChildren(playerCaption(name, jersey));
-      $('confirmation').hidden = false;
-      $('suggestions').hidden = true;
-      $('confirm-pick').focus();
+      if (warning) searchMessage(warning);
+      else previewPick(player, club, coverage);
     });
     row.append(button);
-    $('suggestions').append(row);
-  }
+    return row;
+  }));
+  suggestions.scrollTop = 0;
 }
 
 function submitPick(event) {
@@ -633,7 +722,7 @@ function submitPick(event) {
   save();
   renderRound();
   if (round.finished) $('result-title').focus({ preventScroll: true });
-  else if (!matchMedia('(pointer: coarse)').matches) $('player-search').focus({ preventScroll: true });
+  else searchTrigger.focus({ preventScroll: true });
 }
 
 function backToSetup() {
@@ -674,7 +763,13 @@ function bindEvents() {
   window.addEventListener('online', syncClubLogos);
   window.addEventListener('offline', syncClubLogos);
   $('start').onclick = enterRound;
-  $('player-search').addEventListener('input', searchPlayers);
+  searchTrigger.onclick = openPlayerSearch;
+  $('close-player-search').onclick = () => searchDialog.close();
+  searchInput.addEventListener('input', searchPlayers);
+  $('player-search-form').addEventListener('submit', event => event.preventDefault());
+  window.addEventListener('resize', positionPlayerSearch);
+  window.visualViewport?.addEventListener('resize', positionPlayerSearch);
+  window.visualViewport?.addEventListener('scroll', positionPlayerSearch);
   $('pick-form').addEventListener('submit', submitPick);
   $('close-side').onclick = () => {
     closeSide(round);
@@ -697,31 +792,25 @@ function bindEvents() {
 
 async function initialise() {
   try {
-    const [base, advanced, eras] = await Promise.all(['players.json', 'advanced-stats.json', 'era-stats.json'].map(async file => {
+    const files = ['players.json', 'advanced-stats.json', 'era-stats.json', 'player-careers.json'];
+    const [base, advanced, eras, careerData] = await Promise.all(files.map(async file => {
       const response = await fetch(`./data/${file}`);
       if (!response.ok) throw new Error(`${file} returned ${response.status}`);
       return response.json();
     }));
     data = base;
+    careers = careerData;
     advancedRange = { firstSeason: advanced.firstSeason, lastSeason: advanced.lastSeason };
     for (const club of data.clubs) {
       const clubStats = advanced.clubs[club.id];
       for (const player of club.players) Object.assign(player, clubStats[player.id]);
     }
     clubPools = buildClubPools(data.clubs, eras);
-    const names = new Map();
-    for (const club of [...(eras.retiredClubs ?? []), ...data.clubs]) {
-      for (const player of club.players) names.set(player.id, player.name);
-    }
-    players = new Map([...clubPools].map(([era, pools]) => {
-      const index = pools.get(ALL_CLUB_ID).players.map(({ id }) => {
-        const name = names.get(id);
-        const years = eras.playerEras?.[id] ?? data.playerEras?.[id];
-        const period = years ? years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}` : '';
-        return { id, name, search: normalise(name), era: period };
-      }).sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
-      return [era, index];
-    }));
+    players = clubFor(ALL_CLUB_ID, 'all').players.map(({ id, name }) => {
+      const career = careers.players[id];
+      const moreClubs = new Set(career.stints.map(stint => stint.club)).size > 1;
+      return { id, name, search: normalise(name), career, moreClubs };
+    }).sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
     clubTheme = initClubTheme(gameShell, $('club-carousel'));
     reconcileDraw();

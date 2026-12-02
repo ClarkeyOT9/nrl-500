@@ -48,7 +48,7 @@ export function initClubTheme(shell, carousel) {
   window.addEventListener('scroll', schedulePosition, { passive: true });
 
   return {
-    set(club, animate = false) {
+    set(club, animate = false, origin = carousel) {
       const colour = club ? `color-mix(in srgb, ${club.color} 26%, var(--base))` : 'var(--base)';
       if (animate && reveal?.colour === colour) return;
       cancelReveal();
@@ -61,7 +61,7 @@ export function initClubTheme(shell, carousel) {
         return;
       }
 
-      const source = carousel.getBoundingClientRect();
+      const source = origin.getBoundingClientRect();
       const x = Math.min(width, Math.max(0, source.left + source.width / 2 - left));
       const y = Math.min(height, Math.max(0, source.top + source.height / 2 - top));
       const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
