@@ -201,13 +201,16 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .slice-label { position: absolute; inset: 0; transform: rotate(var(--angle)); }
 .slice-label .slice-code {
   position: absolute;
-  top: 16%;
+  top: 15%;
   left: 50%;
   transform: translate(-50%, -50%);
+  max-inline-size: 3.15rem;
+  width: max-content;
   color: #fff9e9;
-  font-size: 0.85rem;
+  font-size: 0.76rem;
   font-weight: 850;
-  white-space: nowrap;
+  line-height: 1.05;
+  text-wrap: balance;
 }
 .pointer {
   position: absolute;
@@ -223,13 +226,20 @@ legend { margin: 0 0 0.2rem; padding: 0; }
   inset: 35%;
   display: grid;
   place-items: center;
-  border: 1px solid #778477;
+  border: 1px solid var(--accent);
   border-radius: 50%;
+  padding: 0;
   background: var(--base);
-  font: 1.16rem/1 var(--display);
+  color: var(--accent);
+  font: 750 1rem/1.05 var(--display);
 }
+.hub span { max-inline-size: 3em; }
+.hub[aria-disabled="true"] { color: var(--muted); border-color: #778477; cursor: default; }
+@media (hover: hover) { .hub[aria-disabled="false"]:hover { background: var(--inset); } }
 .draw-choice:empty { display: none; }
-.draw-choice { display: grid; gap: 0.24rem; justify-items: center; font-size: 1rem; }
+.draw-choice { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0.15rem 0.32rem; font-size: 1rem; }
+.draw-choice strong { text-transform: capitalize; }
+.stat-years { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .club-caption, .player-caption { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; }
 .club-logo, .club-jersey { width: 1.48rem; height: 1.48rem; flex: none; }

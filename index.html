@@ -64,10 +64,11 @@
           <p id="club-choice" class="sr-only" role="status"></p>
         </div>
         <div class="wheel-control">
-          <div class="wheel-frame" aria-hidden="true">
-            <div id="stat-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">Stat</span>
+          <div class="wheel-frame">
+            <div id="stat-wheel" class="wheel" aria-hidden="true"></div>
+            <span class="pointer" aria-hidden="true"></span>
+            <button type="button" class="hub" id="spin-stat"><span>Spin Stat</span></button>
           </div>
-          <button type="button" class="button secondary" id="spin-stat">Spin stat</button>
           <div class="draw-choice" id="stat-choice" aria-live="polite"></div>
         </div>
       </section>

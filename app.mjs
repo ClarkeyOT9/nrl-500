@@ -1,6 +1,6 @@
 import {
   STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_TARGET, MAX_PICKS, assessDraw,
-  lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, classicDartsBustReason,
+  lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
 import { initClubCarousel } from './club-carousel.mjs';
@@ -14,6 +14,7 @@ const buttonSettings = [...document.querySelectorAll('[data-setting]')];
 const statusText = { banked: 'Banked', exact: 'Exact', bust: 'Bust', out: 'Out' };
 
 let data;
+let advancedRange;
 let players;
 let settings = { ...DEFAULT_SETTINGS };
 let draw = { clubs: [], stat: null };
@@ -140,11 +141,13 @@ function drawStatWheel() {
   const node = $('stat-wheel');
   const step = 360 / STATS.length;
   const slices = STATS.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base)) ${step * index}deg ${step * (index + 1)}deg`);
-  node.style.background = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
+  const start = -step / 2;
+  const rims = `repeating-conic-gradient(from ${start}deg, var(--base) 0deg 0.8deg, transparent 0.8deg ${step}deg)`;
+  node.style.background = `${rims}, conic-gradient(from ${start}deg, ${slices.join(', ')})`;
   node.replaceChildren(...STATS.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
-    label.append(el('span', 'slice-code', item.name));
+    label.append(el('span', 'slice-code', item.wheelLabel));
     return label;
   }));
 }
@@ -243,10 +246,20 @@ function renderClubDraw(ids = draw.clubs) {
 
 function renderDraw() {
   $('spin-club').textContent = isDifferent() ? 'Spin clubs' : 'Spin club';
-  for (const id of ['spin-club', 'spin-stat', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
+  for (const id of ['spin-club', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
+  $('spin-stat').setAttribute('aria-disabled', String(spinning));
   renderClubDraw();
   const stat = STATS.find(item => item.id === draw.stat);
-  $('stat-choice').replaceChildren(...(stat ? [el('strong', '', stat.name)] : []));
+  const statChoice = $('stat-choice');
+  if (stat) {
+    const { firstSeason, lastSeason } = stat.advanced ? advancedRange : data;
+    const years = `${firstSeason}–${lastSeason}`;
+    if (statChoice.textContent !== `${stat.name}: ${years}`) {
+      statChoice.replaceChildren(el('strong', '', `${stat.name}:`), ' ', el('span', 'stat-years', years));
+    }
+  } else {
+    statChoice.replaceChildren();
+  }
 
   const ready = !spinning && draw.clubs.length === (isDifferent() ? 2 : 1) && stat;
   $('assessment').hidden = !ready;
@@ -390,7 +403,7 @@ function searchPlayers() {
     if (player.era) button.append(el('span', 'hint player-era', player.era));
     if (button.disabled) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
     button.addEventListener('click', () => {
-      const blocked = classicDartsBustReason(round, club, player.id);
+      const blocked = pickWarning(round, club, player.id);
       if (blocked) {
         renderFeedback($('pick-feedback'), { message: blocked, club, error: true });
         return;
@@ -475,15 +488,23 @@ function bindEvents() {
 
 async function initialise() {
   try {
-    const response = await fetch('./data/players.json');
-    if (!response.ok) throw new Error(`Player stats returned ${response.status}`);
-    data = await response.json();
+    const [base, advanced] = await Promise.all(['players.json', 'advanced-stats.json'].map(async file => {
+      const response = await fetch(`./data/${file}`);
+      if (!response.ok) throw new Error(`${file} returned ${response.status}`);
+      return response.json();
+    }));
+    data = base;
+    advancedRange = { firstSeason: advanced.firstSeason, lastSeason: advanced.lastSeason };
     const unique = new Map();
-    for (const club of data.clubs) for (const player of club.players) {
-      const years = data.playerEras?.[player.id];
-      let era = '';
-      if (years) era = years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}`;
-      unique.set(player.id, { id: player.id, name: player.name, search: normalise(player.name), era });
+    for (const club of data.clubs) {
+      const clubStats = advanced.clubs[club.id];
+      for (const player of club.players) {
+        Object.assign(player, clubStats[player.id]);
+        const years = data.playerEras?.[player.id];
+        let era = '';
+        if (years) era = years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}`;
+        unique.set(player.id, { id: player.id, name: player.name, search: normalise(player.name), era });
+      }
     }
     players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
@@ -491,7 +512,7 @@ async function initialise() {
     clubCarousel.moveTo(draw.clubs.at(-1) ?? null, false);
     drawStatWheel();
     positionStatWheel(draw.stat);
-    $('data-note').textContent = `${data.clubs.length} clubs · ${data.firstSeason}–${data.lastSeason} · Rugby League Project`;
+    $('data-note').textContent = `${data.clubs.length} clubs · Rugby League Project · Champion Data`;
     bindEvents();
     $('loading').hidden = true;
     if (round) renderRound();

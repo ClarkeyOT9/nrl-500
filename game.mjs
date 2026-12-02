@@ -1,9 +1,15 @@
 export const STATS = [
-  { id: 'tries', name: 'Tries', color: '#d5f463' },
-  { id: 'games', name: 'Games played', color: '#88aaff' },
-  { id: 'points', name: 'Points', color: '#f4a979' },
-  { id: 'goals', name: 'Goals', color: '#f2cd74' },
-  { id: 'bench', name: 'Bench games', color: '#79c5ae' },
+  { id: 'tries', name: 'Tries', wheelLabel: 'Tries', color: '#d5f463' },
+  { id: 'games', name: 'Games played', wheelLabel: 'Games', color: '#88aaff' },
+  { id: 'points', name: 'Points', wheelLabel: 'Points', color: '#f4a979' },
+  { id: 'goals', name: 'Goals', wheelLabel: 'Goals', color: '#f2cd74' },
+  { id: 'bench', name: 'Bench games', wheelLabel: 'Bench', color: '#79c5ae' },
+  { id: 'lineBreaks', name: 'Line Breaks', wheelLabel: 'Line Breaks', color: '#d49ee7', advanced: true },
+  { id: 'tackleBreaks', name: 'Tackle Breaks', wheelLabel: 'Tackle Breaks', color: '#f39bb0', advanced: true },
+  { id: 'tackles', name: 'Tackles', wheelLabel: 'Tackles', color: '#b1b9e2', advanced: true },
+  { id: 'tryAssists', name: 'Try Assists', wheelLabel: 'Try Assists', color: '#adcf92', advanced: true },
+  { id: 'runMetres', name: 'Run Metres', wheelLabel: 'Run Metres', color: '#aad3df', advanced: true },
+  { id: 'errors', name: 'Errors', wheelLabel: 'Errors', color: '#e38b73', advanced: true },
 ];
 
 export const DARTS_TARGETS = [301, 501, 701];
@@ -17,13 +23,18 @@ export function activeTarget(settings) {
   return settings.scoring === 'darts' ? settings.dartsTarget : settings.target;
 }
 
+function scoringValue(player, stat) {
+  const value = player[stat];
+  if (Number.isSafeInteger(value) && value >= 0) return value;
+}
+
 // The descending sum loop uses each player at most once. Only the fewest
 // picks for each sum matter, even when several players have the same value.
 function fewestPicks(values, target) {
   const minimum = new Float64Array(target + 1).fill(Infinity);
   minimum[0] = 0;
   for (const value of values) {
-    if (value <= 0 || value > target) continue;
+    if (!(value > 0 && value <= target)) continue;
     for (let sum = target; sum >= value; sum--) {
       minimum[sum] = Math.min(minimum[sum], minimum[sum - value] + 1);
     }
@@ -55,7 +66,7 @@ function difficultyLabel(pressure) {
 }
 
 export function assessDraw(club, stat, settings, remaining = activeTarget(settings)) {
-  const values = club.players.map(player => player[stat]).filter(value => value > 0 && value <= remaining);
+  const values = club.players.map(player => scoringValue(player, stat)).filter(value => value > 0 && value <= remaining);
   const limit = settings.scoring === 'darts' ? values.length : settings.pickLimit;
   const reachable = fewestPicks(values, remaining)[remaining] <= limit;
   if (limit < values.length) values.sort((a, b) => b - a);
@@ -71,7 +82,7 @@ export function lowerTarget(clubs, stat, settings) {
     ? DARTS_TARGETS.filter(value => value < target).reverse()
     : Array.from({ length: target / 100 - 1 }, (_, index) => target - 100 * (index + 1));
   const limit = settings.scoring === 'darts' ? Infinity : settings.pickLimit;
-  const minimums = clubs.map(club => fewestPicks(club.players.map(player => player[stat]), target - 1));
+  const minimums = clubs.map(club => fewestPicks(club.players.map(player => scoringValue(player, stat)), target - 1));
   return candidates.find(value => minimums.every(minimum => Number.isFinite(minimum[value]) && minimum[value] <= limit));
 }
 
@@ -87,7 +98,7 @@ export function getLocked(round) {
 function unusedScoringValues(round, club, excludeId) {
   const locked = getLocked(round);
   return club.players.filter(player => player.id !== excludeId && !locked.has(player.id))
-    .map(player => player[round.stat]).filter(value => value > 0);
+    .map(player => scoringValue(player, round.stat)).filter(value => value > 0);
 }
 
 export function checkoutPicksLeft(round, club) {
@@ -99,13 +110,25 @@ export function classicDartsBustReason(round, club, id) {
   if (round.settings.scoring !== 'darts' || round.sides.length !== 1) return '';
   const player = club.players.find(player => player.id === id);
   if (!player) return '';
-  const value = player[round.stat];
+  const value = scoringValue(player, round.stat);
+  if (!value) return '';
   const remaining = round.target - round.sides[0].total - value;
-  if (value === 0 || remaining <= 0) return '';
+  if (remaining <= 0) return '';
 
   const otherPlayers = unusedScoringValues(round, club, id);
   if (Number.isFinite(fewestPicks(otherPlayers, remaining)[remaining])) return '';
   return `Bust. ${player.name} would leave ${remaining}, with no way to reach zero using the remaining players.`;
+}
+
+function missingScoreWarning(stat, player) {
+  const name = STATS.find(item => item.id === stat)?.name.toLowerCase() ?? 'scoring';
+  return `No recorded ${name} total for ${player.name} with this club.`;
+}
+
+export function pickWarning(round, club, id) {
+  const player = club.players.find(player => player.id === id);
+  if (player && scoringValue(player, round.stat) === undefined) return missingScoreWarning(round.stat, player);
+  return classicDartsBustReason(round, club, id);
 }
 
 export function displayTotal(side) {
@@ -144,7 +167,7 @@ function finishUnreachableDarts(round, clubs) {
     if (side.status !== 'playing') continue;
     const remaining = round.target - side.total;
     const club = clubs.find(club => club.id === side.club);
-    const values = club.players.filter(player => !locked.has(player.id)).map(player => player[round.stat]);
+    const values = club.players.filter(player => !locked.has(player.id)).map(player => scoringValue(player, round.stat));
     if (!Number.isFinite(fewestPicks(values, remaining)[remaining])) side.status = 'out';
   }
 }
@@ -156,10 +179,11 @@ export function pickPlayer(round, clubs, id) {
   if (getLocked(round).has(id)) return { error: 'That player has already been picked.' };
   const player = club.players.find(player => player.id === id);
   if (!player) return { error: `No premiership appearances for the ${club.short}.` };
+  const value = scoringValue(player, round.stat);
+  if (value === undefined) return { error: missingScoreWarning(round.stat, player) };
   const blocked = classicDartsBustReason(round, club, id);
   if (blocked) return { error: blocked };
 
-  const value = player[round.stat];
   const bust = side.total + value > round.target;
   const replyPick = isReplyPick(round);
   const order = round.sides.reduce((count, side) => count + side.picks.length, 0) + 1;
