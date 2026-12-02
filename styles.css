@@ -221,7 +221,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .club-slot :is(.club-logo, .club-jersey) { width: 2.65rem; height: 2.65rem; }
 .wheel-control { min-width: 0; display: grid; gap: 0.66rem; justify-items: center; text-align: center; }
 .wheel-control + .wheel-control { padding-top: 1.15rem; border-top: 1px solid var(--line); }
-.club-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: min(100%, 16rem); }
+.club-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: 100%; }
 .club-actions button[aria-pressed='true'] { background: var(--inset); border-color: var(--accent); color: var(--accent); }
 .wheel-frame { position: relative; width: min(100%, 16rem); aspect-ratio: 1; overflow: hidden; }
 .wheel {
@@ -279,7 +279,8 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 .club-caption, .player-caption { display: inline-flex; align-items: center; gap: 0.42rem; min-width: 0; }
 .club-logo, .club-jersey { width: 1.48rem; height: 1.48rem; flex: none; }
 .club-logo { object-fit: contain; }
-.club-logo[data-club-logo='all-clubs'] { filter: invert(1); }
+.club-logo.league-logo-monochrome { filter: invert(1); }
+.club-logo[data-club-logo='all-clubs']:not(.league-logo-monochrome) { object-fit: cover; }
 .club-jersey {
   display: inline-block;
   background: color-mix(in srgb, var(--club-color) 62%, var(--text));

@@ -137,7 +137,8 @@ function buildClubCarousel() {
 function syncClubLogo(image) {
   const id = image.dataset.clubLogo;
   const era = round ? roundEra() : settings.era;
-  const url = id === ALL_CLUB_ID ? ALL_CLUB_LOGO : clubLogoUrl(id, era);
+  const url = clubLogoUrl(id, era);
+  image.classList.toggle('league-logo-monochrome', url === ALL_CLUB_LOGO);
   const source = navigator.onLine ? url ?? null : null;
   if (image.getAttribute('src') === source) return;
   image.hidden = true;
