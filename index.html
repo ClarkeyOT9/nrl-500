@@ -27,7 +27,6 @@
     <section id="setup" hidden aria-labelledby="setup-title">
       <div class="heading">
         <h1 id="setup-title" tabindex="-1">Set up a round</h1>
-        <p>Spin a club and a stat. Name players to chase the score.</p>
       </div>
 
       <div class="setup-grid">
@@ -39,7 +38,6 @@
               <button type="button" data-setting="mode" data-value="classic" aria-pressed="true">Classic</button>
               <button type="button" data-setting="mode" data-value="pvp" aria-pressed="false">PvP</button>
             </div>
-            <p id="mode-help" class="hint">One shared score for the table.</p>
           </fieldset>
           <fieldset>
             <legend>Scoring</legend>
@@ -47,7 +45,6 @@
               <button type="button" data-setting="scoring" data-value="target" aria-pressed="true">Target</button>
               <button type="button" data-setting="scoring" data-value="darts" aria-pressed="false">Darts</button>
             </div>
-            <p id="scoring-help" class="hint">Get as close as you can without going over.</p>
           </fieldset>
           <fieldset id="pvp-settings" hidden>
             <legend>Club draw</legend>
@@ -92,14 +89,14 @@
                 <div id="club-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">CLUB</span>
               </div>
               <button type="button" class="button secondary" id="spin-club">Spin club</button>
-              <div class="draw-choice" id="club-choice" aria-live="polite">Club to be drawn</div>
+              <div class="draw-choice" id="club-choice" aria-live="polite"></div>
             </div>
             <div class="wheel-control">
               <div class="wheel-frame" aria-hidden="true">
                 <div id="stat-wheel" class="wheel"></div><span class="pointer"></span><span class="hub">STAT</span>
               </div>
               <button type="button" class="button secondary" id="spin-stat">Spin stat</button>
-              <div class="draw-choice" id="stat-choice" aria-live="polite">Stat to be drawn</div>
+              <div class="draw-choice" id="stat-choice" aria-live="polite"></div>
             </div>
           </div>
           <div id="assessment" class="assessment" aria-live="polite" hidden>
@@ -146,10 +143,9 @@
         <p id="result-detail" hidden></p>
         <button type="button" class="button primary" id="new-round">New round</button>
       </section>
-      <section class="panel history" aria-labelledby="history-title">
+      <section class="panel history" id="history" aria-labelledby="history-title" hidden>
         <h2 id="history-title">Round picks</h2>
         <ul id="history-list"></ul>
-        <p id="history-empty" class="hint">Picks appear here as you play.</p>
       </section>
     </section>
   </main>

@@ -53,26 +53,14 @@ function difficultyLabel(pressure) {
 }
 
 export function assessDraw(club, stat, settings, remaining = activeTarget(settings)) {
-  const values = club.players.map(player => player[stat]).filter(value => value > 0);
-  const minimum = fewestPicks(values, remaining);
-  const darts = settings.scoring === 'darts';
-  const limit = darts ? values.length : settings.pickLimit;
-  const reachable = minimum[remaining] <= limit;
-  const highest = minimum.findLastIndex(count => count <= limit);
-  if (!reachable) {
-    return { reachable, highest, label: 'Unreachable' };
-  }
-
-  if (darts) {
-    const viable = countCheckoutPicks(values, remaining);
-    const pressure = 1 - viable / values.length;
-    return { reachable, highest, viable, choices: values.length, label: difficultyLabel(pressure) };
-  }
-
-  const ceiling = values.filter(value => value <= remaining).sort((a, b) => b - a)
-    .slice(0, limit).reduce((sum, value) => sum + value, 0);
-  const ratio = remaining / ceiling;
-  return { reachable, highest, ceiling, share: Math.round(ratio * 100), minimum: minimum[remaining], label: difficultyLabel(ratio) };
+  const values = club.players.map(player => player[stat]).filter(value => value > 0 && value <= remaining);
+  const limit = settings.scoring === 'darts' ? values.length : settings.pickLimit;
+  const reachable = fewestPicks(values, remaining)[remaining] <= limit;
+  if (limit < values.length) values.sort((a, b) => b - a);
+  const available = values.slice(0, limit).reduce((sum, value) => sum + value, 0);
+  const percentage = Math.floor(100 * available / remaining);
+  const label = reachable ? difficultyLabel(remaining / available) : 'Unreachable';
+  return { reachable, percentage, label };
 }
 
 export function lowerTarget(clubs, stat, settings) {

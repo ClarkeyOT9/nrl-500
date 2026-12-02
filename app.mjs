@@ -1,5 +1,5 @@
 import {
-  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_TARGET, MAX_PICKS, activeTarget, assessDraw,
+  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_TARGET, MAX_PICKS, assessDraw,
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, classicDartsBustReason,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
@@ -80,11 +80,25 @@ function restore() {
 const clubFor = id => data.clubs.find(club => club.id === id);
 const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
 
+function clubCaption(tag, club, prefix = '') {
+  const caption = el(tag, 'club-caption');
+  const jersey = el('span', 'club-jersey');
+  jersey.setAttribute('aria-hidden', 'true');
+  jersey.style.setProperty('--club-color', club.color);
+  caption.append(jersey, el('span', '', prefix + club.short));
+  return caption;
+}
+
 function drawWheel(kind, items) {
   const node = $(`${kind}-wheel`);
   const step = 360 / items.length;
   const slices = items.map((item, index) => `color-mix(in srgb, ${item.color} 28%, #141920) ${step * index}deg ${step * (index + 1)}deg`);
-  node.style.background = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
+  const colours = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
+  node.style.background = colours;
+  if (items.length > 8) {
+    const separators = `repeating-conic-gradient(from ${-step / 2}deg, #101317 0deg 1deg, transparent 1deg ${step}deg)`;
+    node.style.background = `${separators}, ${colours}`;
+  }
   node.replaceChildren(...items.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
@@ -147,8 +161,6 @@ function renderSettings() {
   $('pvp-settings').hidden = !pvp;
   $('target-settings').hidden = darts;
   $('darts-settings').hidden = !darts;
-  $('mode-help').textContent = pvp ? 'Alternate picks. A drafted player locks for both sides.' : 'One shared score for the table.';
-  $('scoring-help').textContent = darts ? 'Count down to exactly zero. Overshoots use up the pick.' : 'Get as close as you can without going over.';
   $('limit-label').textContent = pvp ? 'Picks per side' : 'Picks';
   $('target-value').textContent = settings.target;
   $('limit-value').textContent = settings.pickLimit;
@@ -162,9 +174,13 @@ function renderSettings() {
 function renderDraw() {
   $('spin-club').textContent = isDifferent() ? 'Spin clubs' : 'Spin club';
   for (const id of ['spin-club', 'spin-stat', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
-  $('club-choice').replaceChildren(...(draw.clubs.length ? draw.clubs.map((id, i) => el('strong', '', `${isDifferent() ? `Side ${i === 0 ? 'A' : 'B'} · ` : ''}${clubFor(id).short}`)) : [document.createTextNode('Club to be drawn')]));
+  const clubChoices = draw.clubs.map((id, index) => {
+    const side = isDifferent() ? `Side ${index === 0 ? 'A' : 'B'} · ` : '';
+    return clubCaption('strong', clubFor(id), side);
+  });
+  $('club-choice').replaceChildren(...clubChoices);
   const stat = STATS.find(item => item.id === draw.stat);
-  $('stat-choice').replaceChildren(stat ? el('strong', '', stat.name) : document.createTextNode('Stat to be drawn'));
+  $('stat-choice').replaceChildren(...(stat ? [el('strong', '', stat.name)] : []));
 
   const ready = !spinning && draw.clubs.length && stat;
   $('assessment').hidden = !ready;
@@ -175,15 +191,11 @@ function renderDraw() {
   const clubs = draw.clubs.map(clubFor);
   const evaluations = clubs.map(club => assessDraw(club, stat.id, settings));
   const blocked = evaluations.some(check => !check.reachable);
-  const darts = settings.scoring === 'darts';
   $('assessment').classList.toggle('warning', blocked);
   $('assessment-details').replaceChildren(...evaluations.map((check, index) => {
     const message = el('p');
     const prefix = clubs.length > 1 ? `${clubs[index].short} · ` : '';
-    message.append(el('strong', '', prefix + check.label));
-    if (!check.reachable) message.append(` · Best reachable score is ${check.highest} of ${activeTarget(settings)}.`);
-    else if (darts) message.append(` · ${check.viable} of ${check.choices} scoring picks keep a checkout open.`);
-    else message.append(` · ${check.share}% of the scoring ceiling. At least ${check.minimum} ${check.minimum === 1 ? 'pick' : 'picks'}.`);
+    message.append(el('strong', '', prefix + check.label), ` · ${check.percentage.toLocaleString('en-AU')}%`);
     return message;
   }));
   $('assessment-actions').hidden = !blocked;
@@ -223,7 +235,7 @@ function renderRound() {
     const status = statusText[side.status] || (active ? (pvp ? 'Picking' : 'In play') : (round.finished ? 'Finished' : 'Waiting'));
     card.append(
       el('p', 'side', pvp ? `Side ${index === 0 ? 'A' : 'B'} · ${status}` : status),
-      el('h2', 'club', club.short),
+      clubCaption('h2', club),
       el('div', busted ? 'total busted' : 'total', darts ? remaining : total),
       el('p', 'hint', darts ? 'Remaining to checkout' : busted ? `${-remaining} over target` : `${remaining} to target`),
       el('p', 'hint', darts ? `${side.picks.length} ${side.picks.length === 1 ? 'pick' : 'picks'} used` : `${picksLeft} ${picksLeft === 1 ? 'pick' : 'picks'} left`),
@@ -259,7 +271,7 @@ function renderRound() {
 
   const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index })))
     .sort((a, b) => b.pick.order - a.pick.order);
-  $('history-empty').hidden = history.length > 0;
+  $('history').hidden = history.length === 0;
   $('history-list').replaceChildren(...history.map(({ pick, index }) => {
     const row = el('li');
     row.append(
@@ -273,8 +285,7 @@ function renderRound() {
 
 function renderPickFeedback(message = feedback, error = feedbackError) {
   const status = $('pick-feedback');
-  const text = message || 'Stats are revealed after you lock in.';
-  if (status.textContent !== text) status.textContent = text;
+  if (status.textContent !== message) status.textContent = message;
   status.classList.toggle('error', error);
 }
 
@@ -302,7 +313,7 @@ function searchPlayers() {
     .sort((a, b) => Number(b.search.startsWith(query)) - Number(a.search.startsWith(query)))
     .slice(0, 8);
   if (!matches.length) {
-    $('suggestions').append(el('li', 'empty', 'No matching names in the prototype clubs.'));
+    $('suggestions').append(el('li', 'empty', 'No matching players.'));
     return;
   }
   for (const player of matches) {
@@ -310,6 +321,7 @@ function searchPlayers() {
     const button = el('button', '', player.name);
     button.type = 'button';
     button.disabled = locked.has(player.id);
+    if (player.era) button.append(el('span', 'hint player-era', player.era));
     if (button.disabled) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
     button.addEventListener('click', () => {
       const blocked = classicDartsBustReason(round, club, player.id);
@@ -319,7 +331,7 @@ function searchPlayers() {
       }
       renderPickFeedback();
       selected = player;
-      $('confirm-name').textContent = player.name;
+      $('confirm-name').textContent = player.era ? `${player.name} (${player.era})` : player.name;
       $('confirmation').hidden = false;
       $('suggestions').hidden = true;
       $('confirm-pick').focus();
@@ -397,14 +409,19 @@ async function initialise() {
     if (!response.ok) throw new Error(`Player stats returned ${response.status}`);
     data = await response.json();
     const unique = new Map();
-    for (const club of data.clubs) for (const player of club.players) unique.set(player.id, { id: player.id, name: player.name, search: normalise(player.name) });
+    for (const club of data.clubs) for (const player of club.players) {
+      const years = data.playerEras?.[player.id];
+      let era = '';
+      if (years) era = years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}`;
+      unique.set(player.id, { id: player.id, name: player.name, search: normalise(player.name), era });
+    }
     players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
     restore();
     drawWheel('club', data.clubs);
     drawWheel('stat', STATS);
     setSpinAngle('club', data.clubs.findIndex(club => club.id === draw.clubs.at(-1)), data.clubs.length, false);
     setSpinAngle('stat', STATS.findIndex(stat => stat.id === draw.stat), STATS.length, false);
-    $('data-note').textContent = `Prototype draw · ${data.clubs.length} clubs · NRL premiership games, ${data.firstSeason}–${data.lastSeason} · Rugby League Project`;
+    $('data-note').textContent = `${data.clubs.length} clubs · ${data.firstSeason}–${data.lastSeason} · Rugby League Project`;
     bindEvents();
     $('loading').hidden = true;
     if (round) renderRound();

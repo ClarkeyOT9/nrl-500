@@ -1,10 +1,11 @@
 const scope = self.registration.scope;
 const prefix = `nrl500:${scope}:`;
-const current = `${prefix}6`;
+const current = `${prefix}7`;
 const entry = new URL('index.html', scope).href;
 const assets = [
   'index.html', 'styles.css', 'app.mjs', 'game.mjs', 'manifest.webmanifest',
   'data/players.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/jersey-silhouette.png',
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
