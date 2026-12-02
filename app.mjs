@@ -30,6 +30,7 @@ let feedback = null;
 let clubCarousel;
 let clubTheme;
 let statRotation = 0;
+let statWheelWipe;
 
 function fitPhonePreview() {
   const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
@@ -225,6 +226,7 @@ function drawStatWheel() {
 }
 
 function positionStatWheel(statId, animate = false) {
+  statWheelWipe?.cancel();
   const stats = availableStats();
   const index = stats.findIndex(stat => stat.id === statId);
   const landing = index < 0 ? 0 : (360 - index * 360 / stats.length) % 360;
@@ -232,6 +234,27 @@ function positionStatWheel(statId, animate = false) {
   const wheel = $('stat-wheel');
   wheel.classList.toggle('is-spinning', animate);
   wheel.style.transform = `rotate(${statRotation}deg)`;
+}
+
+function changeStatWheel() {
+  const wheel = $('stat-wheel');
+  const previous = reducedMotion.matches ? null : wheel.cloneNode(true);
+  drawStatWheel();
+  positionStatWheel(draw.stat);
+  if (!previous) return;
+
+  previous.removeAttribute('id');
+  previous.classList.remove('is-spinning');
+  wheel.before(previous);
+  const wipe = wheel.animate([
+    { clipPath: 'circle(0% at 50% 50%)' },
+    { clipPath: 'circle(72% at 50% 50%)' },
+  ], { duration: 360, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)' });
+  statWheelWipe = wipe;
+  wipe.onfinish = wipe.oncancel = () => {
+    previous.remove();
+    if (statWheelWipe === wipe) statWheelWipe = undefined;
+  };
 }
 
 const randomItem = items => items[Math.floor(Math.random() * items.length)];
@@ -283,15 +306,25 @@ async function spin(kind) {
   }
 }
 
+function eraFadeSurfaces() {
+  const carousel = $('club-carousel');
+  const { left, right } = carousel.getBoundingClientRect();
+  const visibleMarks = [...carousel.querySelectorAll('.club-mark')].filter(mark => {
+    const bounds = mark.closest('.club-carousel-tile').getBoundingClientRect();
+    return bounds.right > left && bounds.left < right;
+  });
+  const slots = $('club-slots');
+  const slotMarks = slots.hidden ? [] : slots.querySelectorAll('.club-mark');
+  return [...visibleMarks, ...slotMarks, $('stat-choice')];
+}
+
 async function changeEra(era) {
   if (spinning || settings.era === era) return;
-  const surfaces = [$('club-carousel'), $('club-slots'), $('stat-draw')];
   const outgoing = [];
   spinning = true;
-  renderSettings();
   try {
     if (!reducedMotion.matches) {
-      for (const node of surfaces) {
+      for (const node of eraFadeSurfaces()) {
         const opacity = getComputedStyle(node).opacity;
         for (const animation of node.getAnimations()) animation.cancel();
         outgoing.push(node.animate([{ opacity }, { opacity: 0 }], { duration: 100, easing: 'ease-in', fill: 'forwards' }));
@@ -301,13 +334,12 @@ async function changeEra(era) {
     settings.era = era;
     reconcileDraw();
     buildClubCarousel();
-    drawStatWheel();
-    positionStatWheel(draw.stat);
+    changeStatWheel();
   } finally {
     for (const animation of outgoing) animation.cancel();
     spinning = false;
     renderSettings();
-    if (outgoing.length) for (const node of surfaces) fadeIn(node);
+    if (outgoing.length) for (const node of eraFadeSurfaces()) fadeIn(node);
     save();
   }
 }
@@ -371,8 +403,12 @@ function renderClubDraw(ids = clubIdsForDraw()) {
 }
 
 function renderDraw() {
-  $('spin-club').textContent = isDifferent() ? 'Spin clubs' : 'Spin club';
-  $('all-clubs').setAttribute('aria-pressed', String(settings.allClubs));
+  const spinClub = $('spin-club');
+  const spinLabel = isDifferent() ? 'Spin clubs' : 'Spin club';
+  if (spinClub.textContent !== spinLabel) spinClub.textContent = spinLabel;
+  const allClubs = $('all-clubs');
+  const pressed = String(settings.allClubs);
+  if (allClubs.getAttribute('aria-pressed') !== pressed) allClubs.setAttribute('aria-pressed', pressed);
   for (const id of ['spin-club', 'all-clubs', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
   $('spin-stat').setAttribute('aria-disabled', String(spinning));
   renderClubDraw();
@@ -436,6 +472,7 @@ function renderDraw() {
 }
 
 function enterRound() {
+  if (spinning) return;
   const ids = clubIdsForDraw();
   const clubIds = settings.mode === 'pvp' && !isDifferent() ? [ids[0], ids[0]] : ids;
   round = createRound(settings, clubIds, draw.stat, clubIds.length > 1 ? Math.floor(Math.random() * 2) : 0);
