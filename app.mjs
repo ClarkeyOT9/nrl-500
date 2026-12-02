@@ -21,8 +21,7 @@ let round = null;
 let selected = null;
 let lower = null;
 let spinning = false;
-let feedback = '';
-let feedbackError = false;
+let feedback = null;
 
 function fitPhonePreview() {
   const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
@@ -110,30 +109,40 @@ function clubLogo(id) {
   return image;
 }
 
-function clubCaption(tag, club, prefix = '') {
-  const caption = el(tag, 'club-caption');
+function clubJersey(club) {
   const jersey = el('span', 'club-jersey');
   jersey.setAttribute('aria-hidden', 'true');
   jersey.style.setProperty('--club-color', club.color);
-  caption.append(clubLogo(club.id), jersey, el('span', '', prefix + club.short));
+  return jersey;
+}
+
+function clubCaption(tag, club, prefix = '') {
+  const caption = el(tag, 'club-caption');
+  caption.append(clubLogo(club.id), clubJersey(club), el('span', '', prefix + club.short));
+  return caption;
+}
+
+function playerCaption(name, club) {
+  const caption = el('span', 'player-caption');
+  caption.append(clubJersey(club), el('span', '', name));
   return caption;
 }
 
 function drawWheel(kind, items) {
   const node = $(`${kind}-wheel`);
   const step = 360 / items.length;
-  const slices = items.map((item, index) => `color-mix(in srgb, ${item.color} 28%, #141920) ${step * index}deg ${step * (index + 1)}deg`);
+  const slices = items.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base, #141920)) ${step * index}deg ${step * (index + 1)}deg`);
   const colours = `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})`;
   node.style.background = colours;
   if (items.length > 8) {
-    const separators = `repeating-conic-gradient(from ${-step / 2}deg, #101317 0deg 1deg, transparent 1deg ${step}deg)`;
+    const separators = `repeating-conic-gradient(from ${-step / 2}deg, var(--wheel-divider, #101317) 0deg 1deg, transparent 1deg ${step}deg)`;
     node.style.background = `${separators}, ${colours}`;
   }
   node.replaceChildren(...items.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
-    label.append(el('span', '', item.code));
-    if (kind === 'club') label.append(clubLogo(item.id));
+    label.append(el('span', 'slice-code', kind === 'club' ? item.code : item.name));
+    if (kind === 'club') label.append(clubLogo(item.id), clubJersey(item));
     return label;
   }));
 }
@@ -224,9 +233,9 @@ function renderDraw() {
   const blocked = evaluations.some(check => !check.reachable);
   $('assessment').classList.toggle('warning', blocked);
   $('assessment-details').replaceChildren(...evaluations.map((check, index) => {
-    const message = el('p');
-    const prefix = clubs.length > 1 ? `${clubs[index].short} · ` : '';
-    message.append(el('strong', '', prefix + check.label), ` · ${check.percentage.toLocaleString('en-AU')}%`);
+    const message = el('p', 'assessment-line');
+    if (clubs.length > 1) message.append(clubCaption('span', clubs[index]), ' · ');
+    message.append(el('strong', '', check.label), ` · ${check.percentage.toLocaleString('en-AU')}%`);
     return message;
   }));
   $('assessment-actions').hidden = !blocked;
@@ -261,21 +270,20 @@ function renderRound() {
     const remaining = round.target - total;
     const picksLeft = replyPick && active ? 1 : round.settings.pickLimit - side.picks.length;
     const club = clubFor(side.club);
-    const card = el('article', active && pvp ? 'panel score active' : 'panel score');
-    card.style.setProperty('--club-color', club.color);
+    const card = el('article', active && pvp ? 'score active' : 'score');
     const status = statusText[side.status] || (active ? (pvp ? 'Picking' : 'In play') : (round.finished ? 'Finished' : 'Waiting'));
     card.append(
       el('p', 'side', pvp ? `Side ${index === 0 ? 'A' : 'B'} · ${status}` : status),
       clubCaption('h2', club),
       el('div', busted ? 'total busted' : 'total', darts ? remaining : total),
-      el('p', 'hint', darts ? 'Remaining to checkout' : busted ? `${-remaining} over target` : `${remaining} to target`),
-      el('p', 'hint', darts ? `${side.picks.length} ${side.picks.length === 1 ? 'pick' : 'picks'} used` : `${picksLeft} ${picksLeft === 1 ? 'pick' : 'picks'} left`),
+      el('p', 'hint score-target', darts ? 'Remaining to checkout' : busted ? `${-remaining} over target` : `${remaining} to target`),
+      el('p', 'hint score-picks', darts ? `${side.picks.length} ${side.picks.length === 1 ? 'pick' : 'picks'} used` : `${picksLeft} ${picksLeft === 1 ? 'pick' : 'picks'} left`),
     );
     if (darts && !pvp && active) {
       const count = checkoutPicksLeft(round, club);
       if (count < 10) {
         const players = count === 1 ? 'player' : 'players';
-        card.append(el('p', 'hint', `Only ${count} ${players} can keep the checkout open.`));
+        card.append(el('p', 'hint score-checkout', `Only ${count} ${players} can keep the checkout open.`));
       }
     }
     return card;
@@ -287,36 +295,36 @@ function renderRound() {
   if (summary) {
     $('result-title').textContent = summary.title;
     const difference = round.target - displayTotal(round.sides[0]);
-    let detail = summary.detail || feedback;
+    let detail = summary.detail ? { message: summary.detail } : feedback;
     if (!detail && !pvp && difference) {
-      detail = difference < 0 ? `${-difference} over the target.` : `${difference} short of the target.`;
+      detail = { message: difference < 0 ? `${-difference} over the target.` : `${difference} short of the target.` };
     }
     $('result-detail').hidden = !detail;
-    $('result-detail').textContent = detail;
+    renderFeedback($('result-detail'), detail);
   } else {
     const sideName = round.turn === 0 ? 'Side A' : 'Side B';
     $('pick-title').textContent = replyPick ? `${sideName} has one pick to tie` : pvp ? `${sideName} picks` : 'Name a player';
     $('close-side').textContent = darts ? 'Concede' : 'Bank score';
-    renderPickFeedback();
+    renderFeedback($('pick-feedback'), feedback);
   }
 
-  const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index })))
+  const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index, club: clubFor(side.club) })))
     .sort((a, b) => b.pick.order - a.pick.order);
   $('history').hidden = history.length === 0;
-  $('history-list').replaceChildren(...history.map(({ pick, index }) => {
+  $('history-list').replaceChildren(...history.map(({ pick, index, club }) => {
     const row = el('li');
     row.append(
       el('span', 'draft-side', pvp ? `Side ${index === 0 ? 'A' : 'B'}` : ''),
-      el('span', '', pick.name),
+      playerCaption(pick.name, club),
       el('span', pick.bust ? 'value busted' : 'value', pick.bust ? `${pick.value} · Bust` : `${darts && pick.value ? '−' : '+'}${pick.value}`),
     );
     return row;
   }));
 }
 
-function renderPickFeedback(message = feedback, error = feedbackError) {
-  const status = $('pick-feedback');
-  if (status.textContent !== message) status.textContent = message;
+function renderFeedback(status, detail) {
+  const { message = '', club, error = false } = detail ?? {};
+  if (status.textContent !== message) status.replaceChildren(club ? playerCaption(message, club) : message);
   status.classList.toggle('error', error);
 }
 
@@ -330,7 +338,7 @@ function resetSearch() {
 
 function searchPlayers() {
   const query = normalise($('player-search').value);
-  renderPickFeedback();
+  renderFeedback($('pick-feedback'), feedback);
   selected = null;
   $('confirmation').hidden = true;
   $('suggestions').hidden = query.length < 2;
@@ -349,20 +357,22 @@ function searchPlayers() {
   }
   for (const player of matches) {
     const row = el('li');
-    const button = el('button', '', player.name);
+    const button = el('button');
     button.type = 'button';
+    button.append(playerCaption(player.name, club));
     button.disabled = locked.has(player.id);
     if (player.era) button.append(el('span', 'hint player-era', player.era));
     if (button.disabled) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
     button.addEventListener('click', () => {
       const blocked = classicDartsBustReason(round, club, player.id);
       if (blocked) {
-        renderPickFeedback(blocked, true);
+        renderFeedback($('pick-feedback'), { message: blocked, club, error: true });
         return;
       }
-      renderPickFeedback();
+      renderFeedback($('pick-feedback'), feedback);
       selected = player;
-      $('confirm-name').textContent = player.era ? `${player.name} (${player.era})` : player.name;
+      const name = player.era ? `${player.name} (${player.era})` : player.name;
+      $('confirm-name').replaceChildren(playerCaption(name, club));
       $('confirmation').hidden = false;
       $('suggestions').hidden = true;
       $('confirm-pick').focus();
@@ -375,14 +385,15 @@ function searchPlayers() {
 function submitPick(event) {
   event.preventDefault();
   if (!selected) return;
+  const club = clubFor(round.sides[round.turn].club);
   const response = pickPlayer(round, data.clubs, selected.id);
   const stat = STATS.find(entry => entry.id === round.stat).name.toLowerCase();
-  if (response.error) feedback = response.error;
+  if (response.error) feedback = { message: response.error, error: true };
   else {
     const { pick } = response;
-    feedback = `${pick.name} · ${pick.value} ${stat}${pick.bust ? ' · Bust' : ''}`;
+    const message = `${pick.name} · ${pick.value} ${stat}${pick.bust ? ' · Bust' : ''}`;
+    feedback = { message, club, error: pick.bust };
   }
-  feedbackError = Boolean(response.error || response.pick?.bust);
   resetSearch();
   save();
   renderRound();
@@ -393,8 +404,7 @@ function submitPick(event) {
 function backToSetup() {
   round = null;
   draw = { clubs: [], stat: null };
-  feedback = '';
-  feedbackError = false;
+  feedback = null;
   resetSearch();
   save();
   $('playing').hidden = true;
@@ -422,8 +432,7 @@ function bindEvents() {
   $('pick-form').addEventListener('submit', submitPick);
   $('close-side').onclick = () => {
     closeSide(round);
-    feedback = '';
-    feedbackError = false;
+    feedback = null;
     resetSearch();
     save();
     renderRound();
