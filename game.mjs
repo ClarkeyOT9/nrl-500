@@ -13,10 +13,11 @@ export const STATS = [
 ];
 
 export const DARTS_TARGETS = [301, 501, 701];
+export const ALL_CLUB_ID = 'all-clubs';
 export const MAX_TARGET = 2000;
 export const MAX_PICKS = 26;
 export const DEFAULT_SETTINGS = {
-  mode: 'classic', scoring: 'target', clubs: 'same', target: 500, pickLimit: 13, dartsTarget: 501,
+  mode: 'classic', scoring: 'target', clubs: 'same', era: 'all', allClubs: false, target: 500, pickLimit: 13, dartsTarget: 501,
 };
 
 const STAT_TARGET_LIMITS = {
@@ -41,19 +42,36 @@ function scoringValue(player, stat) {
 
 // The descending sum loop uses each player at most once. Only the fewest
 // picks for each sum matter, even when several players have the same value.
-function fewestPicks(values, target) {
-  const minimum = new Float64Array(target + 1).fill(Infinity);
+function fewestPicks(values, target, stopAtLimit = 0) {
+  const minimum = new Uint8Array(target + 1).fill(MAX_PICKS + 1);
   minimum[0] = 0;
+  let highest = 0;
   for (const value of values) {
     if (!(value > 0 && value <= target)) continue;
-    for (let sum = target; sum >= value; sum--) {
+    highest = Math.min(target, highest + value);
+    for (let sum = highest; sum >= value; sum--) {
       minimum[sum] = Math.min(minimum[sum], minimum[sum - value] + 1);
     }
+    if (minimum[target] <= stopAtLimit) break;
   }
   return minimum;
 }
 
-function countCheckoutPicks(values, remaining) {
+function canCheckout(values, target) {
+  if (target === 0) return true;
+  // Each bit records a reachable Darts score. The mask keeps the work bounded by the remaining score.
+  const finish = 1n << BigInt(target);
+  const mask = (finish << 1n) - 1n;
+  let reachable = 1n;
+  for (const value of values) {
+    if (!(value > 0 && value <= target)) continue;
+    reachable |= (reachable << BigInt(value)) & mask;
+    if (reachable & finish) return true;
+  }
+  return false;
+}
+
+function countCheckoutPicks(values, remaining, cap) {
   const viableByValue = new Map();
   let viable = 0;
   for (const value of values) {
@@ -62,9 +80,10 @@ function countCheckoutPicks(values, remaining) {
       const otherPlayers = [...values];
       otherPlayers.splice(otherPlayers.indexOf(value), 1);
       const afterPick = remaining - value;
-      viableByValue.set(value, Number.isFinite(fewestPicks(otherPlayers, afterPick)[afterPick]));
+      viableByValue.set(value, canCheckout(otherPlayers, afterPick));
     }
     if (viableByValue.get(value)) viable++;
+    if (viable >= cap) break;
   }
   return viable;
 }
@@ -78,10 +97,13 @@ function difficultyLabel(pressure) {
 
 export function assessDraw(club, stat, settings, remaining = activeTarget(settings)) {
   const values = club.players.map(player => scoringValue(player, stat)).filter(value => value > 0 && value <= remaining);
-  const limit = settings.scoring === 'darts' ? values.length : settings.pickLimit;
+  const darts = settings.scoring === 'darts';
+  const limit = darts ? values.length : settings.pickLimit;
   if (limit < values.length) values.sort((a, b) => b - a);
   const available = values.slice(0, limit).reduce((sum, value) => sum + value, 0);
-  const reachable = available >= remaining && fewestPicks(values, remaining)[remaining] <= limit;
+  const reachable = available >= remaining && (darts
+    ? canCheckout(values, remaining)
+    : fewestPicks(values, remaining, limit)[remaining] <= limit);
   const percentage = Math.floor(100 * available / remaining);
   const label = reachable ? difficultyLabel(remaining / available) : 'Unreachable';
   return { reachable, percentage, label };
@@ -89,15 +111,19 @@ export function assessDraw(club, stat, settings, remaining = activeTarget(settin
 
 export function lowerTarget(clubs, stat, settings) {
   const target = activeTarget(settings);
+  const values = clubs.map(club => club.players.map(player => scoringValue(player, stat)));
+  if (settings.scoring === 'darts') {
+    return DARTS_TARGETS.filter(value => value < target).reverse()
+      .find(value => values.every(side => canCheckout(side, value)));
+  }
   const { step } = targetScale(stat);
-  const lowerSteps = Math.floor((target - 1) / step);
-  const candidates = settings.scoring === 'darts'
-    ? DARTS_TARGETS.filter(value => value < target).reverse()
-    : Array.from({ length: lowerSteps }, (_, index) => (lowerSteps - index) * step);
+  const maximums = values.map(side => side.filter(value => value > 0 && value < target).sort((a, b) => b - a)
+    .slice(0, settings.pickLimit).reduce((sum, value) => sum + value, 0));
+  const lowerSteps = Math.floor(Math.min(target - 1, ...maximums) / step);
+  const candidates = Array.from({ length: lowerSteps }, (_, index) => (lowerSteps - index) * step);
   if (!candidates.length) return undefined;
-  const limit = settings.scoring === 'darts' ? Infinity : settings.pickLimit;
-  const minimums = clubs.map(club => fewestPicks(club.players.map(player => scoringValue(player, stat)), candidates[0]));
-  return candidates.find(value => minimums.every(minimum => Number.isFinite(minimum[value]) && minimum[value] <= limit));
+  const minimums = values.map(side => fewestPicks(side, candidates[0]));
+  return candidates.find(value => minimums.every(minimum => minimum[value] <= settings.pickLimit));
 }
 
 export function createRound(settings, clubIds, stat, starter = 0) {
@@ -115,9 +141,9 @@ function unusedScoringValues(round, club, excludeId) {
     .map(player => scoringValue(player, round.stat)).filter(value => value > 0);
 }
 
-export function checkoutPicksLeft(round, club) {
+export function checkoutPicksLeft(round, club, cap = Infinity) {
   const remaining = round.target - round.sides[round.turn].total;
-  return countCheckoutPicks(unusedScoringValues(round, club), remaining);
+  return countCheckoutPicks(unusedScoringValues(round, club), remaining, cap);
 }
 
 export function classicDartsBustReason(round, club, id) {
@@ -130,18 +156,19 @@ export function classicDartsBustReason(round, club, id) {
   if (remaining <= 0) return '';
 
   const otherPlayers = unusedScoringValues(round, club, id);
-  if (Number.isFinite(fewestPicks(otherPlayers, remaining)[remaining])) return '';
+  if (canCheckout(otherPlayers, remaining)) return '';
   return `Bust. ${player.name} would leave ${remaining}, with no way to reach zero using the remaining players.`;
 }
 
-function missingScoreWarning(stat, player) {
+function missingScoreWarning(stat, player, club) {
   const name = STATS.find(item => item.id === stat)?.name.toLowerCase() ?? 'scoring';
-  return `No recorded ${name} total for ${player.name} with this club.`;
+  const scope = club.id === ALL_CLUB_ID ? 'across the NRL' : 'with this club';
+  return `No recorded ${name} total for ${player.name} ${scope}.`;
 }
 
 export function pickWarning(round, club, id) {
   const player = club.players.find(player => player.id === id);
-  if (player && scoringValue(player, round.stat) === undefined) return missingScoreWarning(round.stat, player);
+  if (player && scoringValue(player, round.stat) === undefined) return missingScoreWarning(round.stat, player, club);
   return classicDartsBustReason(round, club, id);
 }
 
@@ -182,7 +209,7 @@ function finishUnreachableDarts(round, clubs) {
     const remaining = round.target - side.total;
     const club = clubs.find(club => club.id === side.club);
     const values = club.players.filter(player => !locked.has(player.id)).map(player => scoringValue(player, round.stat));
-    if (!Number.isFinite(fewestPicks(values, remaining)[remaining])) side.status = 'out';
+    if (!canCheckout(values, remaining)) side.status = 'out';
   }
 }
 
@@ -192,9 +219,13 @@ export function pickPlayer(round, clubs, id) {
   const club = clubs.find(club => club.id === side.club);
   if (getLocked(round).has(id)) return { error: 'That player has already been picked.' };
   const player = club.players.find(player => player.id === id);
-  if (!player) return { error: `No premiership appearances for the ${club.short}.` };
+  if (!player) {
+    const scope = club.id === ALL_CLUB_ID ? 'in the NRL' : `for the ${club.short}`;
+    const period = round.settings.era && round.settings.era !== 'all' ? ' in this era' : '';
+    return { error: `No premiership appearances ${scope}${period}.` };
+  }
   const value = scoringValue(player, round.stat);
-  if (value === undefined) return { error: missingScoreWarning(round.stat, player) };
+  if (value === undefined) return { error: missingScoreWarning(round.stat, player, club) };
   const blocked = classicDartsBustReason(round, club, id);
   if (blocked) return { error: blocked };
 

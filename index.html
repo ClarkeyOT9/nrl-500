@@ -38,6 +38,12 @@
             <button type="button" data-setting="mode" data-value="pvp" aria-pressed="false">PvP</button>
           </div>
         </div>
+        <div class="segments era-segments" role="group" aria-label="Player era">
+          <button type="button" data-setting="era" data-value="all" aria-pressed="true">All Eras</button>
+          <button type="button" data-setting="era" data-value="1998-2009" aria-pressed="false">1998–2009</button>
+          <button type="button" data-setting="era" data-value="2010-2019" aria-pressed="false">2010–2019</button>
+          <button type="button" data-setting="era" data-value="2020+" aria-pressed="false">2020+</button>
+        </div>
         <div id="pvp-settings" class="setting-row reveal" hidden>
           <span id="pvp-label" class="setting-label">Club draw</span>
           <div class="segments" role="group" aria-labelledby="pvp-label">
@@ -60,7 +66,10 @@
         </div>
         <div class="wheel-control club-control">
           <div id="club-carousel" class="club-carousel" aria-hidden="true"></div>
-          <button type="button" class="button secondary" id="spin-club">Spin club</button>
+          <div class="club-actions">
+            <button type="button" class="button secondary" id="spin-club">Spin club</button>
+            <button type="button" class="button secondary" id="all-clubs" aria-pressed="false">All Clubs</button>
+          </div>
           <p id="club-choice" class="sr-only" role="status"></p>
         </div>
         <div class="wheel-control">
@@ -69,7 +78,7 @@
             <span class="pointer" aria-hidden="true"></span>
             <button type="button" class="hub" id="spin-stat"><span>Spin Stat</span></button>
           </div>
-          <div class="draw-choice" id="stat-choice" aria-live="polite"></div>
+          <div class="draw-choice" id="stat-choice" aria-live="polite"><span class="stat-placeholder">Pick your Stat</span></div>
         </div>
       </section>
 
@@ -120,7 +129,11 @@
         </div>
         <button type="button" class="button primary start" id="start" disabled>Start round</button>
       </div>
-      <p class="data-note" id="data-note"></p>
+      <p class="data-note" id="data-note">
+        <a href="https://www.rugbyleagueproject.org/">Rugby League Project</a> ·
+        <a href="https://www.championdata.com/">Champion Data</a> ·
+        <a href="https://www.nrl.com/clubs/">NRL</a>
+      </p>
     </section>
 
     <section id="playing" hidden aria-labelledby="round-title">

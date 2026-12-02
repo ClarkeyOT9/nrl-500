@@ -1,11 +1,12 @@
 import {
-  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, assessDraw, targetScale,
+  STATS, DARTS_TARGETS, DEFAULT_SETTINGS, MAX_PICKS, ALL_CLUB_ID, assessDraw, targetScale,
   lowerTarget, createRound, getLocked, displayTotal, checkoutPicksLeft, pickWarning,
   pickPlayer, closeSide, result, isReplyPick, resumeRound,
 } from './game.mjs';
 import { initClubCarousel } from './club-carousel.mjs';
 import { initClubTheme } from './club-theme.mjs';
-import { CLUB_LOGOS } from './data/club-logos.mjs';
+import { clubLogoUrl, ALL_CLUB_LOGO } from './data/club-logos.mjs';
+import { ALL_CLUB, ERAS, buildClubPools, statYears } from './stats-pools.mjs';
 
 const $ = id => document.getElementById(id);
 const gameShell = document.querySelector('.shell');
@@ -18,6 +19,7 @@ const targetOverrides = {};
 let data;
 let advancedRange;
 let players;
+let clubPools;
 let settings = { ...DEFAULT_SETTINGS };
 let draw = { clubs: [], stat: null };
 let round = null;
@@ -70,6 +72,7 @@ function restore() {
     const prior = saved.settings ?? {};
     for (const [key, accepted] of Object.entries({
       mode: ['classic', 'pvp'], scoring: ['target', 'darts'], clubs: ['same', 'different'], dartsTarget: DARTS_TARGETS,
+      era: Object.keys(ERAS), allClubs: [true, false],
     })) {
       if (accepted.includes(prior[key])) settings[key] = prior[key];
     }
@@ -84,14 +87,23 @@ function restore() {
     } else if (Number.isSafeInteger(prior.target) && prior.target > 0 && prior.target !== DEFAULT_SETTINGS.target) {
       targetOverrides[targetKey()] = keepTargetInRange(prior.target, draw.stat);
     }
-    if (saved.round?.sides?.length && saved.round.sides.every(side => data.clubs.some(club => club.id === side.club)) && STATS.some(stat => stat.id === saved.round.stat)) round = resumeRound(saved.round);
+    const savedEra = saved.round?.settings?.era ?? 'all';
+    if (saved.round?.sides?.length && saved.round.sides.every(side => clubPools.get(savedEra)?.has(side.club))
+        && STATS.some(stat => stat.id === saved.round.stat && statYears(stat, savedEra, data, advancedRange))) {
+      round = resumeRound(saved.round);
+    }
   } catch {
     // Ignore invalid or unavailable saved data.
   }
 }
 
-const clubFor = id => data.clubs.find(club => club.id === id);
-const isDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
+const clubFor = (id, era = settings.era) => clubPools.get(era).get(id);
+const roundEra = () => round.settings.era ?? 'all';
+const wantsDifferent = () => settings.mode === 'pvp' && settings.clubs === 'different';
+const isDifferent = () => !settings.allClubs && wantsDifferent();
+const clubIdsForDraw = () => settings.allClubs ? [ALL_CLUB_ID] : draw.clubs;
+const availableClubs = () => data.clubs.filter(club => clubFor(club.id).players.length);
+const availableStats = () => STATS.filter(stat => statYears(stat, settings.era, data, advancedRange));
 const targetKey = () => draw.stat ?? 'undrawn';
 
 function keepTargetInRange(value, stat) {
@@ -105,13 +117,28 @@ function stepTarget(direction) {
 }
 
 function positionClubDraw() {
-  const id = draw.clubs.at(-1) ?? null;
+  const id = clubIdsForDraw().at(-1) ?? null;
   clubCarousel.moveTo(id, false);
-  clubTheme.set(clubFor(id));
+  clubTheme.set(id === ALL_CLUB_ID ? null : clubFor(id));
+}
+
+function reconcileDraw() {
+  draw.clubs = draw.clubs.filter(id => clubFor(id).players.length);
+  if (wantsDifferent() && draw.clubs.length !== 2) draw.clubs = [];
+  if (!wantsDifferent()) draw.clubs = draw.clubs.slice(0, 1);
+  if (!availableStats().some(stat => stat.id === draw.stat)) draw.stat = null;
+}
+
+function buildClubCarousel() {
+  clubCarousel = initClubCarousel($('club-carousel'), [...availableClubs(), ALL_CLUB], makeClubTile);
+  positionClubDraw();
 }
 
 function syncClubLogo(image) {
-  const source = navigator.onLine ? CLUB_LOGOS[image.dataset.clubLogo] ?? null : null;
+  const id = image.dataset.clubLogo;
+  const era = round ? roundEra() : settings.era;
+  const url = id === ALL_CLUB_ID ? ALL_CLUB_LOGO : clubLogoUrl(id, era);
+  const source = navigator.onLine ? url ?? null : null;
   if (image.getAttribute('src') === source) return;
   image.hidden = true;
   if (source) image.src = source;
@@ -158,6 +185,12 @@ function playerCaption(name, club) {
   return caption;
 }
 
+function jerseyClub(club, playerId) {
+  if (club.id !== ALL_CLUB_ID) return club;
+  const player = club.players.find(item => item.id === playerId);
+  return clubFor(player?.primaryClub.id, roundEra()) ?? club;
+}
+
 function makeClubTile(club) {
   const face = el('span', 'club-carousel-face');
   face.append(clubLogo(club.id), clubJersey(club), el('span', 'club-carousel-name', club.short));
@@ -166,12 +199,13 @@ function makeClubTile(club) {
 
 function drawStatWheel() {
   const node = $('stat-wheel');
-  const step = 360 / STATS.length;
-  const slices = STATS.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base)) ${step * index}deg ${step * (index + 1)}deg`);
+  const stats = availableStats();
+  const step = 360 / stats.length;
+  const slices = stats.map((item, index) => `color-mix(in srgb, ${item.color} 50%, var(--wheel-base)) ${step * index}deg ${step * (index + 1)}deg`);
   const start = -step / 2;
   const rims = `repeating-conic-gradient(from ${start}deg, var(--base) 0deg 0.8deg, transparent 0.8deg ${step}deg)`;
   node.style.backgroundImage = `${rims}, conic-gradient(from ${start}deg, ${slices.join(', ')})`;
-  node.replaceChildren(...STATS.map((item, index) => {
+  node.replaceChildren(...stats.map((item, index) => {
     const label = el('span', 'slice-label');
     label.style.setProperty('--angle', `${step * index}deg`);
     label.append(el('span', 'slice-code', item.wheelLabel));
@@ -180,17 +214,21 @@ function drawStatWheel() {
 }
 
 function positionStatWheel(statId, animate = false) {
-  const index = STATS.findIndex(stat => stat.id === statId);
-  const landing = index < 0 ? 0 : (360 - index * 360 / STATS.length) % 360;
+  const stats = availableStats();
+  const index = stats.findIndex(stat => stat.id === statId);
+  const landing = index < 0 ? 0 : (360 - index * 360 / stats.length) % 360;
   statRotation = animate ? statRotation + 1080 + (landing - statRotation % 360 + 360) % 360 : landing;
-  $('stat-wheel').style.transform = `rotate(${statRotation}deg)`;
+  const wheel = $('stat-wheel');
+  wheel.classList.toggle('is-spinning', animate);
+  wheel.style.transform = `rotate(${statRotation}deg)`;
 }
 
 const randomItem = items => items[Math.floor(Math.random() * items.length)];
 
 async function spinClubs() {
-  const first = randomItem(data.clubs);
-  const clubs = isDifferent() ? [first, randomItem(data.clubs.filter(club => club !== first))] : [first];
+  const pool = availableClubs();
+  const first = randomItem(pool);
+  const clubs = isDifferent() ? [first, randomItem(pool.filter(club => club !== first))] : [first];
   const revealed = [];
   renderClubDraw(revealed);
   for (const club of clubs) {
@@ -203,7 +241,7 @@ async function spinClubs() {
 }
 
 async function spinStat() {
-  const stat = randomItem(STATS);
+  const stat = randomItem(availableStats());
   const animate = !reducedMotion.matches;
   positionStatWheel(stat.id, animate);
   if (animate) await new Promise(resolve => setTimeout(resolve, 825));
@@ -217,10 +255,16 @@ async function spinStat() {
 async function spin(kind) {
   if (spinning) return;
   spinning = true;
+  if (kind === 'club') settings.allClubs = false;
+  if (kind === 'all-clubs') settings.allClubs = !settings.allClubs;
   renderSettings();
   try {
     if (kind === 'club') await spinClubs();
-    else await spinStat();
+    else if (kind === 'all-clubs') {
+      const id = clubIdsForDraw().at(-1);
+      await clubCarousel.moveTo(id);
+      clubTheme.set(id === ALL_CLUB_ID ? null : clubFor(id), true);
+    } else await spinStat();
   } finally {
     spinning = false;
     renderSettings();
@@ -232,9 +276,13 @@ function updateSettings(key, value) {
   if (spinning || settings[key] === value) return;
   settings[key] = value;
   if (key === 'target') targetOverrides[targetKey()] = value;
-  if (key === 'mode' || key === 'clubs') {
-    if (isDifferent() && draw.clubs.length !== 2) draw.clubs = [];
-    if (!isDifferent()) draw.clubs = draw.clubs.slice(0, 1);
+  if (key === 'era') {
+    reconcileDraw();
+    buildClubCarousel();
+    drawStatWheel();
+    positionStatWheel(draw.stat);
+  } else if (key === 'mode' || key === 'clubs') {
+    reconcileDraw();
     positionClubDraw();
   }
   renderSettings();
@@ -250,7 +298,7 @@ function renderSettings() {
   }
   const pvp = settings.mode === 'pvp';
   const darts = settings.scoring === 'darts';
-  $('pvp-settings').hidden = !pvp;
+  $('pvp-settings').hidden = !pvp || settings.allClubs;
   $('target-settings').hidden = darts;
   $('darts-settings').hidden = !darts;
   $('limit-label').textContent = pvp ? 'Picks per side' : 'Picks';
@@ -263,9 +311,9 @@ function renderSettings() {
   renderDraw();
 }
 
-function renderClubDraw(ids = draw.clubs) {
+function renderClubDraw(ids = clubIdsForDraw()) {
   const different = isDifferent();
-  const clubs = ids.map(clubFor);
+  const clubs = ids.map(id => clubFor(id));
   $('club-slots').hidden = !different;
   if (different) {
     for (const [index, id] of ['team-a-club', 'team-b-club'].entries()) {
@@ -281,28 +329,30 @@ function renderClubDraw(ids = draw.clubs) {
 
 function renderDraw() {
   $('spin-club').textContent = isDifferent() ? 'Spin clubs' : 'Spin club';
-  for (const id of ['spin-club', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
+  $('all-clubs').setAttribute('aria-pressed', String(settings.allClubs));
+  for (const id of ['spin-club', 'all-clubs', 'retry-club', 'retry-stat', 'use-lower']) $(id).disabled = spinning;
   $('spin-stat').setAttribute('aria-disabled', String(spinning));
   renderClubDraw();
-  const stat = STATS.find(item => item.id === draw.stat);
+  const stat = availableStats().find(item => item.id === draw.stat);
   const statChoice = $('stat-choice');
   if (stat) {
-    const { firstSeason, lastSeason } = stat.advanced ? advancedRange : data;
-    const years = `${firstSeason}–${lastSeason}`;
-    if (statChoice.textContent !== `${stat.name}: ${years}`) {
-      statChoice.replaceChildren(el('strong', '', `${stat.name}:`), ' ', el('span', 'stat-years', years));
+    const years = statYears(stat, settings.era, data, advancedRange);
+    const name = stat.id === 'games' ? 'Games' : stat.name;
+    if (statChoice.textContent !== `${name}: ${years}`) {
+      statChoice.replaceChildren(el('strong', '', `${name}:`), ' ', el('span', 'stat-years', years));
     }
-  } else {
-    statChoice.replaceChildren();
+  } else if (statChoice.textContent.trim() !== 'Pick your Stat') {
+    statChoice.replaceChildren(el('span', 'stat-placeholder', 'Pick your Stat'));
   }
 
-  const ready = !spinning && draw.clubs.length === (isDifferent() ? 2 : 1) && stat;
+  const ids = clubIdsForDraw();
+  const ready = !spinning && ids.length === (isDifferent() ? 2 : 1) && stat;
   $('assessment').hidden = !ready;
   $('start').disabled = true;
   for (const button of buttonSettings) button.disabled = spinning;
   if (!ready) return;
 
-  const clubs = draw.clubs.map(clubFor);
+  const clubs = ids.map(id => clubFor(id));
   const evaluations = clubs.map(club => assessDraw(club, stat.id, settings));
   const blocked = evaluations.some(check => !check.reachable);
   $('assessment').classList.toggle('warning', blocked);
@@ -320,7 +370,8 @@ function renderDraw() {
 }
 
 function enterRound() {
-  const clubIds = settings.mode === 'pvp' && !isDifferent() ? [draw.clubs[0], draw.clubs[0]] : draw.clubs;
+  const ids = clubIdsForDraw();
+  const clubIds = settings.mode === 'pvp' && !isDifferent() ? [ids[0], ids[0]] : ids;
   round = createRound(settings, clubIds, draw.stat, clubIds.length > 1 ? Math.floor(Math.random() * 2) : 0);
   save();
   renderRound();
@@ -332,9 +383,11 @@ function renderRound() {
   const darts = round.settings.scoring === 'darts';
   const replyPick = isReplyPick(round);
   const stat = STATS.find(entry => entry.id === round.stat);
+  const era = roundEra();
   $('setup').hidden = true;
   $('playing').hidden = false;
-  $('round-mode').textContent = `${pvp ? 'PvP' : 'Classic'} · ${darts ? 'Darts' : 'Target'} ${round.target}`;
+  const period = era === 'all' ? '' : ` · ${statYears(stat, era, data, advancedRange)}`;
+  $('round-mode').textContent = `${pvp ? 'PvP' : 'Classic'} · ${darts ? 'Darts' : 'Target'} ${round.target}${period}`;
   $('round-title').textContent = stat.name;
   $('exit').hidden = round.finished;
   $('scoreboard').replaceChildren(...round.sides.map((side, index) => {
@@ -343,7 +396,7 @@ function renderRound() {
     const total = displayTotal(side);
     const remaining = round.target - total;
     const picksLeft = replyPick && active ? 1 : round.settings.pickLimit - side.picks.length;
-    const club = clubFor(side.club);
+    const club = clubFor(side.club, era);
     const card = el('article', active && pvp ? 'score active' : 'score');
     const status = statusText[side.status] || (active ? (pvp ? 'Picking' : 'In play') : (round.finished ? 'Finished' : 'Waiting'));
     card.append(
@@ -354,7 +407,7 @@ function renderRound() {
       el('p', 'hint score-picks', darts ? `${side.picks.length} ${side.picks.length === 1 ? 'pick' : 'picks'} used` : `${picksLeft} ${picksLeft === 1 ? 'pick' : 'picks'} left`),
     );
     if (darts && !pvp && active) {
-      const count = checkoutPicksLeft(round, club);
+      const count = checkoutPicksLeft(round, club, 10);
       if (count < 10) {
         const players = count === 1 ? 'player' : 'players';
         card.append(el('p', 'hint score-checkout', `Only ${count} ${players} can keep the checkout open.`));
@@ -382,14 +435,14 @@ function renderRound() {
     renderFeedback($('pick-feedback'), feedback);
   }
 
-  const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index, club: clubFor(side.club) })))
+  const history = round.sides.flatMap((side, index) => side.picks.map(pick => ({ pick, index, club: clubFor(side.club, era) })))
     .sort((a, b) => b.pick.order - a.pick.order);
   $('history').hidden = history.length === 0;
   $('history-list').replaceChildren(...history.map(({ pick, index, club }) => {
     const row = el('li');
     row.append(
       el('span', 'draft-side', pvp ? `Side ${index === 0 ? 'A' : 'B'}` : ''),
-      playerCaption(pick.name, club),
+      playerCaption(pick.name, jerseyClub(club, pick.id)),
       el('span', pick.bust ? 'value busted' : 'value', pick.bust ? `${pick.value} · Bust` : `${darts && pick.value ? '−' : '+'}${pick.value}`),
     );
     return row;
@@ -420,9 +473,10 @@ function searchPlayers() {
   if (query.length < 2) return;
 
   const locked = getLocked(round);
-  const club = clubFor(round.sides[round.turn].club);
+  const era = roundEra();
+  const club = clubFor(round.sides[round.turn].club, era);
   const words = query.split(' ');
-  const matches = players.filter(player => words.every(word => player.search.includes(word)))
+  const matches = players.get(era).filter(player => words.every(word => player.search.includes(word)))
     .sort((a, b) => Number(b.search.startsWith(query)) - Number(a.search.startsWith(query)))
     .slice(0, 8);
   if (!matches.length) {
@@ -430,23 +484,24 @@ function searchPlayers() {
     return;
   }
   for (const player of matches) {
+    const jersey = jerseyClub(club, player.id);
     const row = el('li');
     const button = el('button');
     button.type = 'button';
-    button.append(playerCaption(player.name, club));
+    button.append(playerCaption(player.name, jersey));
     button.disabled = locked.has(player.id);
     if (player.era) button.append(el('span', 'hint player-era', player.era));
     if (button.disabled) button.append(el('span', 'hint', round.sides.length > 1 ? 'Drafted' : 'Used'));
     button.addEventListener('click', () => {
       const blocked = pickWarning(round, club, player.id);
       if (blocked) {
-        renderFeedback($('pick-feedback'), { message: blocked, club, error: true });
+        renderFeedback($('pick-feedback'), { message: blocked, club: jersey, error: true });
         return;
       }
       renderFeedback($('pick-feedback'), feedback);
       selected = player;
       const name = player.era ? `${player.name} (${player.era})` : player.name;
-      $('confirm-name').replaceChildren(playerCaption(name, club));
+      $('confirm-name').replaceChildren(playerCaption(name, jersey));
       $('confirmation').hidden = false;
       $('suggestions').hidden = true;
       $('confirm-pick').focus();
@@ -459,14 +514,15 @@ function searchPlayers() {
 function submitPick(event) {
   event.preventDefault();
   if (!selected) return;
-  const club = clubFor(round.sides[round.turn].club);
-  const response = pickPlayer(round, data.clubs, selected.id);
+  const era = roundEra();
+  const club = clubFor(round.sides[round.turn].club, era);
+  const response = pickPlayer(round, [...clubPools.get(era).values()], selected.id);
   const stat = STATS.find(entry => entry.id === round.stat).name.toLowerCase();
   if (response.error) feedback = { message: response.error, error: true };
   else {
     const { pick } = response;
     const message = `${pick.name} · ${pick.value} ${stat}${pick.bust ? ' · Bust' : ''}`;
-    feedback = { message, club, error: pick.bust };
+    feedback = { message, club: jerseyClub(club, pick.id), error: pick.bust };
   }
   resetSearch();
   save();
@@ -482,6 +538,7 @@ function backToSetup() {
   resetSearch();
   $('playing').hidden = true;
   $('setup').hidden = false;
+  syncClubLogos();
   positionClubDraw();
   positionStatWheel(null);
   renderSettings();
@@ -499,6 +556,7 @@ function bindEvents() {
   $('limit-down').onclick = () => updateSettings('pickLimit', settings.pickLimit - 1);
   $('limit-up').onclick = () => updateSettings('pickLimit', settings.pickLimit + 1);
   $('spin-club').onclick = $('retry-club').onclick = () => spin('club');
+  $('all-clubs').onclick = () => spin('all-clubs');
   $('spin-stat').onclick = $('retry-stat').onclick = () => spin('stat');
   $('use-lower').onclick = () => updateSettings(settings.scoring === 'darts' ? 'dartsTarget' : 'target', lower);
   window.addEventListener('online', syncClubLogos);
@@ -523,32 +581,37 @@ function bindEvents() {
 
 async function initialise() {
   try {
-    const [base, advanced] = await Promise.all(['players.json', 'advanced-stats.json'].map(async file => {
+    const [base, advanced, eras] = await Promise.all(['players.json', 'advanced-stats.json', 'era-stats.json'].map(async file => {
       const response = await fetch(`./data/${file}`);
       if (!response.ok) throw new Error(`${file} returned ${response.status}`);
       return response.json();
     }));
     data = base;
     advancedRange = { firstSeason: advanced.firstSeason, lastSeason: advanced.lastSeason };
-    const unique = new Map();
     for (const club of data.clubs) {
       const clubStats = advanced.clubs[club.id];
-      for (const player of club.players) {
-        Object.assign(player, clubStats[player.id]);
-        const years = data.playerEras?.[player.id];
-        let era = '';
-        if (years) era = years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}`;
-        unique.set(player.id, { id: player.id, name: player.name, search: normalise(player.name), era });
-      }
+      for (const player of club.players) Object.assign(player, clubStats[player.id]);
     }
-    players = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
+    clubPools = buildClubPools(data.clubs, eras);
+    const names = new Map();
+    for (const club of [...(eras.retiredClubs ?? []), ...data.clubs]) {
+      for (const player of club.players) names.set(player.id, player.name);
+    }
+    players = new Map([...clubPools].map(([era, pools]) => {
+      const index = pools.get(ALL_CLUB_ID).players.map(({ id }) => {
+        const name = names.get(id);
+        const years = eras.playerEras?.[id] ?? data.playerEras?.[id];
+        const period = years ? years[0] === years[1] ? String(years[0]) : `${years[0]}–${years[1]}` : '';
+        return { id, name, search: normalise(name), era: period };
+      }).sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
+      return [era, index];
+    }));
     restore();
-    clubCarousel = initClubCarousel($('club-carousel'), data.clubs, makeClubTile);
     clubTheme = initClubTheme(gameShell, $('club-carousel'));
-    positionClubDraw();
+    reconcileDraw();
+    buildClubCarousel();
     drawStatWheel();
     positionStatWheel(draw.stat);
-    $('data-note').textContent = `${data.clubs.length} clubs · Rugby League Project · Champion Data`;
     bindEvents();
     $('loading').hidden = true;
     if (round) renderRound();
