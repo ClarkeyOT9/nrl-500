@@ -36,6 +36,7 @@ let clubCarousel;
 let clubTheme;
 let statRotation = 0;
 let statWheelWipe;
+let searchPageY = 0;
 
 function fitPhonePreview() {
   const frameHeight = parseFloat(getComputedStyle(gameShell).getPropertyValue('--phone-height'));
@@ -204,7 +205,7 @@ function playerCaption(name, club, { ineligible = false, moreClubs = false } = {
   const caption = el('span', 'player-caption');
   const jersey = clubJersey(club);
   jersey.classList.toggle('ineligible', ineligible);
-  if (moreClubs) {
+  if (moreClubs && !ineligible) {
     const jerseys = el('span', 'player-jerseys');
     const extra = el('span', 'extra-jersey', '+');
     extra.setAttribute('aria-hidden', 'true');
@@ -599,7 +600,7 @@ function renderFeedback(status, detail) {
 
 function resetSearch() {
   selected = null;
-  if (searchDialog.open) searchDialog.close();
+  closePlayerSearch();
   searchInput.value = '';
   searchTrigger.classList.remove('has-query');
   $('player-search-label').textContent = searchInput.placeholder;
@@ -622,12 +623,21 @@ function positionPlayerSearch() {
 }
 
 function openPlayerSearch() {
+  searchPageY = window.scrollY;
+  document.body.style.setProperty('--search-page-top', `${-searchPageY}px`);
   searchInput.value = selected ? $('player-search-label').textContent : '';
   searchTrigger.focus({ preventScroll: true });
   searchDialog.showModal();
   positionPlayerSearch();
   searchInput.focus({ preventScroll: true });
   searchPlayers();
+}
+
+function closePlayerSearch() {
+  if (!searchDialog.open) return;
+  searchDialog.close();
+  document.body.style.removeProperty('--search-page-top');
+  window.scrollTo(0, searchPageY);
 }
 
 function searchMessage(message) {
@@ -654,7 +664,7 @@ function previewPick(player, club, coverage) {
     return row;
   }));
   $('confirmation').hidden = false;
-  searchDialog.close();
+  closePlayerSearch();
   $('confirm-pick').focus();
 }
 
@@ -760,7 +770,28 @@ function bindEvents() {
   window.addEventListener('offline', syncClubLogos);
   $('start').onclick = enterRound;
   searchTrigger.onclick = openPlayerSearch;
-  $('close-player-search').onclick = () => searchDialog.close();
+  $('close-player-search').onclick = closePlayerSearch;
+  searchDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closePlayerSearch();
+  });
+  const suggestions = $('suggestions');
+  let searchTouchY = 0;
+  searchDialog.addEventListener('touchstart', event => {
+    searchTouchY = event.touches[0].clientY;
+  }, { passive: true });
+  // With the keyboard up, iOS can turn swipes at a scroll boundary into page panning.
+  searchDialog.addEventListener('touchmove', event => {
+    if (event.touches.length !== 1) return;
+    const y = event.touches[0].clientY;
+    const distance = y - searchTouchY;
+    searchTouchY = y;
+    const atTop = suggestions.scrollTop <= 0;
+    const atBottom = suggestions.scrollTop + suggestions.clientHeight >= suggestions.scrollHeight - 1;
+    if (!suggestions.contains(event.target) || (distance > 0 && atTop) || (distance < 0 && atBottom)) {
+      event.preventDefault();
+    }
+  }, { passive: false });
   searchInput.addEventListener('input', searchPlayers);
   $('player-search-form').addEventListener('submit', event => event.preventDefault());
   window.addEventListener('resize', positionPlayerSearch);

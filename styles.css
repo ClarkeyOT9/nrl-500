@@ -54,6 +54,13 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
 }
 .club-theme-wash { position: absolute; inset: 0; background: var(--club-reveal); pointer-events: none; }
 
+.masthead, .search-bar {
+  margin-inline: calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
+  padding: var(--header-top-padding, var(--masthead-top)) var(--gutter-right) 0.82rem var(--gutter-left);
+  background: var(--club-surface, var(--base));
+  border-bottom: 1px solid var(--line);
+}
+
 .masthead {
   position: sticky;
   top: 0;
@@ -62,10 +69,6 @@ h2 { font-size: 1.55rem; line-height: 1.15; letter-spacing: -0.035em; }
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-inline: calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
-  padding: var(--masthead-top) var(--gutter-right) 0.82rem var(--gutter-left);
-  background: var(--club-surface, var(--base));
-  border-bottom: 1px solid var(--line);
 }
 .masthead > .club-theme-wash { z-index: -1; }
 
@@ -411,6 +414,7 @@ legend { margin: 0 0 0.2rem; padding: 0; }
 :root:has(.search-dialog[open]),
 body:has(.search-dialog[open]),
 body:has(.search-dialog[open]) .shell { overflow: hidden; }
+body:has(.search-dialog[open]) { position: fixed; inset: var(--search-page-top, 0px) 0 auto; }
 
 .search-dialog {
   position: fixed;
@@ -420,7 +424,7 @@ body:has(.search-dialog[open]) .shell { overflow: hidden; }
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: max(0.8rem, calc(var(--safe-top) - var(--search-top, 0px) + 0.3rem)) var(--gutter-right)
+  padding: 0 var(--gutter-right)
     max(0.48rem, var(--search-bottom, env(safe-area-inset-bottom, 0px))) var(--gutter-left);
   border: 0;
   border-radius: 0;
@@ -439,6 +443,7 @@ body:has(.search-dialog[open]) .shell { overflow: hidden; }
   .search-dialog[open] { animation: badge-appear 140ms ease-out; }
 }
 .search-bar {
+  --header-top-padding: max(0.8rem, calc(var(--masthead-top) - var(--search-top, 0px)));
   grid-row: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -506,7 +511,7 @@ body:has(.search-dialog[open]) .shell { overflow: hidden; }
   width: 0.96rem;
   height: 0.96rem;
   color: var(--base);
-  font-size: 0.76rem;
+  font-size: 0.59rem;
   line-height: 1;
   font-weight: 850;
 }
@@ -590,8 +595,8 @@ dialog p { color: var(--muted); margin: 0.45rem 0 0.85rem; }
     height: var(--phone-height);
     margin: auto;
     border: 1px solid var(--line);
-    padding-block-start: 1.25rem;
   }
+  .search-bar { --header-top-padding: 1.25rem; }
 }
 .shell.club-theme-enabled { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
